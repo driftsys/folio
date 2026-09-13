@@ -10,3 +10,16 @@ description = "Ecosystem scaffolding templates for the Repofolio standard"
 # docs/planning/folio-roadmap.md). Publishing it now would permanently
 # claim the name on crates.io with no real content.
 publish = false
+
+[dependencies]
+handlebars.workspace = true
+repofolio-manifest.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+toml_edit.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

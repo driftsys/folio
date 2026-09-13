@@ -1,0 +1,5 @@
+"$schema" = "https://driftsys.github.io/schemas/folio-ecosystem/v1.json"
+
+[ecosystem]
+name = "repofolio"
+version = 1

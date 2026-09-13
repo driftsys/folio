@@ -1,0 +1,402 @@
+use std::collections::HashMap;
+
+use sha2::{Digest, Sha256};
+use toml_edit::{value, DocumentMut, Item, Table};
+
+use crate::{
+    bundle::{CORE_REVISION, RUST_REVISION},
+    InitDiagnosticCode, InitFailure,
+};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Seed {
+    pub(crate) name: String,
+    pub(crate) kind: String,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct EcosystemRecord {
+    pub(crate) source: String,
+    pub(crate) revision: i64,
+    pub(crate) seed: Option<Seed>,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FileRecord {
+    pub(crate) ecosystem: String,
+    pub(crate) generated_sha256: String,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SectionRecord {
+    pub(crate) ecosystem: String,
+    pub(crate) generated_sha256: String,
+    pub(crate) newline: String,
+}
+
+pub(crate) struct LockFile {
+    document: DocumentMut,
+    ecosystems: HashMap<String, EcosystemRecord>,
+    files: HashMap<String, FileRecord>,
+    sections: HashMap<(String, String), SectionRecord>,
+    changed: bool,
+}
+
+impl LockFile {
+    pub(crate) fn parse(bytes: Option<&[u8]>) -> Result<Self, InitFailure> {
+        let original = match bytes {
+            Some(bytes) => Some(
+                std::str::from_utf8(bytes)
+                    .map_err(|_| invalid(".folio.lock must be UTF-8."))?
+                    .to_owned(),
+            ),
+            None => None,
+        };
+        let mut document = match &original {
+            Some(text) => text
+                .parse::<DocumentMut>()
+                .map_err(|e| invalid(e.to_string()))?,
+            None => DocumentMut::new(),
+        };
+        if original.is_none() {
+            document["schema_version"] = value(1);
+        }
+        if document.get("schema_version").and_then(Item::as_integer) != Some(1) {
+            return Err(invalid(
+                "Unsupported or malformed .folio.lock schema_version.",
+            ));
+        }
+        let ecosystems = parse_ecosystems(document.get("ecosystems"))?;
+        let files = parse_files(document.get("files"))?;
+        let sections = parse_sections(document.get("sections"))?;
+        Ok(Self {
+            document,
+            ecosystems,
+            files,
+            sections,
+            changed: false,
+        })
+    }
+
+    pub(crate) fn ecosystem(&self, name: &str) -> Option<&EcosystemRecord> {
+        self.ecosystems.get(name)
+    }
+    pub(crate) fn file(&self, path: &str) -> Option<&FileRecord> {
+        self.files.get(path)
+    }
+    pub(crate) fn section(&self, path: &str, id: &str) -> Option<&SectionRecord> {
+        self.sections.get(&(path.into(), id.into()))
+    }
+
+    pub(crate) fn register(&mut self, name: &str, seed: Option<&Seed>) -> Result<(), InitFailure> {
+        let revision = if name == "repofolio" {
+            CORE_REVISION
+        } else if name == "rust" {
+            RUST_REVISION
+        } else {
+            return Err(invalid("Unknown built-in ecosystem."));
+        };
+        if let Some(existing) = self.ecosystems.get(name) {
+            if existing.source != "builtin" || existing.revision != revision {
+                return Err(conflict(format!(
+                    "Ecosystem {name} is locked to an unsupported source or revision."
+                )));
+            }
+            if let Some(requested) = seed {
+                if existing.seed.as_ref() != Some(requested) {
+                    return Err(conflict(
+                        "Requested Rust seed does not match the locked seed.",
+                    ));
+                }
+            }
+            return Ok(());
+        }
+        ensure_table(&mut self.document, "ecosystems");
+        let mut table = Table::new();
+        table["source"] = value("builtin");
+        table["revision"] = value(revision);
+        if let Some(seed) = seed {
+            let mut inline = toml_edit::InlineTable::new();
+            inline.insert("name", seed.name.clone().into());
+            inline.insert("kind", seed.kind.clone().into());
+            table["seed"] = Item::Value(inline.into());
+        }
+        self.document["ecosystems"][name] = Item::Table(table);
+        self.ecosystems.insert(
+            name.into(),
+            EcosystemRecord {
+                source: "builtin".into(),
+                revision,
+                seed: seed.cloned(),
+            },
+        );
+        self.changed = true;
+        Ok(())
+    }
+
+    pub(crate) fn record_file(
+        &mut self,
+        path: &str,
+        ecosystem: &str,
+        content: &[u8],
+    ) -> Result<(), InitFailure> {
+        validate_record_path(path)?;
+        if path == ".folio.lock" {
+            return Err(invalid(".folio.lock cannot own itself."));
+        }
+        let hash = hash(content);
+        let record = FileRecord {
+            ecosystem: ecosystem.into(),
+            generated_sha256: hash.clone(),
+        };
+        if self.files.get(path) == Some(&record) {
+            return Ok(());
+        }
+        ensure_table(&mut self.document, "files");
+        let mut table = Table::new();
+        table["ecosystem"] = value(ecosystem);
+        table["generated_sha256"] = value(hash);
+        self.document["files"][path] = Item::Table(table);
+        self.files.insert(path.into(), record);
+        self.changed = true;
+        Ok(())
+    }
+
+    pub(crate) fn record_section(
+        &mut self,
+        path: &str,
+        id: &str,
+        ecosystem: &str,
+        content: &[u8],
+        newline: &str,
+    ) -> Result<(), InitFailure> {
+        validate_record_path(path)?;
+        if !matches!(newline, "lf" | "crlf") {
+            return Err(invalid("Invalid section newline convention."));
+        }
+        let hash = hash(content);
+        let record = SectionRecord {
+            ecosystem: ecosystem.into(),
+            generated_sha256: hash.clone(),
+            newline: newline.into(),
+        };
+        if self.sections.get(&(path.into(), id.into())) == Some(&record) {
+            return Ok(());
+        }
+        ensure_table(&mut self.document, "sections");
+        if !self.document["sections"]
+            .as_table()
+            .is_some_and(|t| t.contains_key(path))
+        {
+            self.document["sections"][path] = Item::Table(Table::new());
+        }
+        let mut table = Table::new();
+        table["ecosystem"] = value(ecosystem);
+        table["generated_sha256"] = value(hash);
+        table["newline"] = value(newline);
+        self.document["sections"][path][id] = Item::Table(table);
+        self.sections.insert((path.into(), id.into()), record);
+        self.changed = true;
+        Ok(())
+    }
+
+    pub(crate) fn finish(self) -> Option<String> {
+        self.changed.then(|| self.document.to_string())
+    }
+    pub(crate) fn changed(&self) -> bool {
+        self.changed
+    }
+}
+
+fn ensure_table(document: &mut DocumentMut, key: &str) {
+    if !document.get(key).is_some_and(Item::is_table) {
+        document[key] = Item::Table(Table::new());
+    }
+}
+
+fn parse_ecosystems(item: Option<&Item>) -> Result<HashMap<String, EcosystemRecord>, InitFailure> {
+    let Some(item) = item else {
+        return Ok(HashMap::new());
+    };
+    let table = item
+        .as_table()
+        .ok_or_else(|| invalid("ecosystems must be a table."))?;
+    let mut out = HashMap::new();
+    for (name, item) in table {
+        let record = item
+            .as_table()
+            .ok_or_else(|| invalid("ecosystem record must be a table."))?;
+        let source = string(record, "source")?;
+        let revision = integer(record, "revision")?;
+        let seed = match record.get("seed") {
+            None => None,
+            Some(item) => {
+                let table = item
+                    .as_inline_table()
+                    .ok_or_else(|| invalid("seed must be an inline table."))?;
+                Some(Seed {
+                    name: table
+                        .get("name")
+                        .and_then(|v| v.as_str())
+                        .ok_or_else(|| invalid("seed name must be a string."))?
+                        .into(),
+                    kind: table
+                        .get("kind")
+                        .and_then(|v| v.as_str())
+                        .ok_or_else(|| invalid("seed kind must be a string."))?
+                        .into(),
+                })
+            }
+        };
+        out.insert(
+            name.into(),
+            EcosystemRecord {
+                source,
+                revision,
+                seed,
+            },
+        );
+    }
+    Ok(out)
+}
+fn parse_files(item: Option<&Item>) -> Result<HashMap<String, FileRecord>, InitFailure> {
+    let Some(item) = item else {
+        return Ok(HashMap::new());
+    };
+    let table = item
+        .as_table()
+        .ok_or_else(|| invalid("files must be a table."))?;
+    let mut out = HashMap::new();
+    for (path, item) in table {
+        validate_record_path(path)?;
+        if path == ".folio.lock" {
+            return Err(invalid(".folio.lock cannot own itself."));
+        }
+        let record = item
+            .as_table()
+            .ok_or_else(|| invalid("file record must be a table."))?;
+        let generated_sha256 = string(record, "generated_sha256")?;
+        validate_hash(&generated_sha256)?;
+        out.insert(
+            path.into(),
+            FileRecord {
+                ecosystem: string(record, "ecosystem")?,
+                generated_sha256,
+            },
+        );
+    }
+    Ok(out)
+}
+fn parse_sections(
+    item: Option<&Item>,
+) -> Result<HashMap<(String, String), SectionRecord>, InitFailure> {
+    let Some(item) = item else {
+        return Ok(HashMap::new());
+    };
+    let files = item
+        .as_table()
+        .ok_or_else(|| invalid("sections must be a table."))?;
+    let mut out = HashMap::new();
+    for (path, item) in files {
+        validate_record_path(path)?;
+        let records = item
+            .as_table()
+            .ok_or_else(|| invalid("section path must be a table."))?;
+        for (id, item) in records {
+            let record = item
+                .as_table()
+                .ok_or_else(|| invalid("section record must be a table."))?;
+            let generated_sha256 = string(record, "generated_sha256")?;
+            validate_hash(&generated_sha256)?;
+            let newline = string(record, "newline")?;
+            if !matches!(newline.as_str(), "lf" | "crlf") {
+                return Err(invalid("Invalid section newline convention."));
+            }
+            out.insert(
+                (path.into(), id.into()),
+                SectionRecord {
+                    ecosystem: string(record, "ecosystem")?,
+                    generated_sha256,
+                    newline,
+                },
+            );
+        }
+    }
+    Ok(out)
+}
+fn string(table: &Table, key: &str) -> Result<String, InitFailure> {
+    table
+        .get(key)
+        .and_then(Item::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| invalid(format!("{key} must be a string.")))
+}
+fn integer(table: &Table, key: &str) -> Result<i64, InitFailure> {
+    table
+        .get(key)
+        .and_then(Item::as_integer)
+        .ok_or_else(|| invalid(format!("{key} must be an integer.")))
+}
+fn validate_hash(value: &str) -> Result<(), InitFailure> {
+    if value.len() == 64
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+    {
+        Ok(())
+    } else {
+        Err(invalid("Invalid lowercase SHA-256 value."))
+    }
+}
+fn validate_record_path(path: &str) -> Result<(), InitFailure> {
+    if path == "." {
+        return Err(invalid(
+            "Lock record paths cannot name the repository root.",
+        ));
+    }
+    crate::path::relative_path(std::path::Path::new(path)).map(|_| ())
+}
+pub(crate) fn hash(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+fn invalid(message: impl Into<String>) -> InitFailure {
+    InitFailure::new(
+        InitDiagnosticCode::InvalidInput,
+        Some(".folio.lock".into()),
+        message,
+    )
+}
+fn conflict(message: impl Into<String>) -> InitFailure {
+    InitFailure::new(
+        InitDiagnosticCode::Conflict,
+        Some(".folio.lock".into()),
+        message,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn additive_merge_preserves_unknown_material_and_noop_bytes() {
+        let input = b"schema_version = 1\n# keep me\n[custom]\nvalue = 7\n";
+        let lock = LockFile::parse(Some(input)).unwrap();
+        assert!(lock.finish().is_none());
+        let mut lock = LockFile::parse(Some(input)).unwrap();
+        lock.register("repofolio", None).unwrap();
+        let output = lock.finish().unwrap();
+        assert!(output.contains("# keep me"));
+        assert!(output.contains("[custom]"));
+        assert!(output.contains("[ecosystems.repofolio]"));
+    }
+    #[test]
+    fn rejects_schema_hash_newline_and_self_hash() {
+        assert!(LockFile::parse(Some(b"schema_version = 2\n")).is_err());
+        assert!(LockFile::parse(Some(
+            b"schema_version = 1\n[files.x]\necosystem='x'\ngenerated_sha256='bad'\n"
+        ))
+        .is_err());
+        let mut lock = LockFile::parse(None).unwrap();
+        assert!(lock.record_file(".folio.lock", "repofolio", b"x").is_err());
+        assert!(lock
+            .record_section(".gitignore", "folio:rust", "rust", b"x", "native")
+            .is_err());
+    }
+}
