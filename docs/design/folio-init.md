@@ -1,8 +1,9 @@
 # Core `folio init` with optional Rust
 
-Status: implemented and reviewed as-built design authority, 2026-09-14. This
-records the first core/Rust scaffolding slice and does not claim completion of
-M1.
+This is the as-built design for the first core/Rust scaffolding slice. The
+externally observable requirements are in the
+[core/Rust init specification](../specification/folio-init.md). This slice does
+not claim completion of M1.
 
 ## Purpose and boundary
 
@@ -43,7 +44,7 @@ folio init demo --name io.example.demo --ecosystem rust \
   --crate-name demo --crate-kind bin --dry-run --format json
 
 # Adopt an existing workspace, preserving Cargo files and source.
-folio init . --ecosystem rust
+folio init . --name io.example.demo --ecosystem rust
 ```
 
 `path` defaults to the current directory. An absent destination is allowed

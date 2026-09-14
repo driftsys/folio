@@ -2,11 +2,11 @@
 
 _Status: **forward-looking**. This document specifies the command surface for
 folio v0.2 through v0.5. `folio check` and `folio registry` are implemented and
-documented separately. The core/Rust slice of `folio init` is also implemented;
-its [as-built design authority](../design/folio-init.md) defines that narrower
-surface. Unless identified as implemented, the behavior below is agreed but not
-yet built; remaining schema and flag-combination details are identified at the
-end._
+documented separately. The implemented core/Rust slice of `folio init` has its
+own [specification](folio-init.md) and
+[as-built design](../design/folio-init.md). Unless identified as implemented,
+the behavior below is agreed but not yet built; remaining schema and
+flag-combination details are identified at the end._
 
 _Promoted 2026-09-09 from
 `docs/archive/specs/2026-09-06-folio-task-model-design.md`, which remains the
