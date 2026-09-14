@@ -294,10 +294,15 @@ fn render_apply(envelope: &ApplyEnvelope, format: Format) -> Result<()> {
 }
 
 fn print_apply_json(envelope: &ApplyEnvelope) -> Result<()> {
-    let json = serde_json::to_string_pretty(envelope)
-        .context("failed to serialize the init result as JSON")?;
-    println!("{json}");
+    print!("{}", apply_json_document(envelope)?);
     Ok(())
+}
+
+fn apply_json_document(envelope: &ApplyEnvelope) -> Result<String> {
+    let mut json = serde_json::to_string_pretty(envelope)
+        .context("failed to serialize the init result as JSON")?;
+    json.push('\n');
+    Ok(json)
 }
 
 fn print_init_preview_human(planned: &PlannedInit) {
@@ -497,6 +502,56 @@ fn location_label(location: &Location) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_post_plan_apply_renders_as_one_complete_json_document() {
+        let temp = tempfile::tempdir().unwrap();
+        let planned = plan_init(&InitRequest {
+            path: temp.path().to_path_buf(),
+            name: Some("io.example.demo".into()),
+            project_version: None,
+            ecosystem: None,
+            crate_name: None,
+            crate_kind: None,
+        })
+        .unwrap();
+        let envelope = apply_init(
+            &planned,
+            Some("0000000000000000000000000000000000000000000000000000000000000000"),
+        );
+
+        let document = apply_json_document(&envelope).unwrap();
+        let mut values =
+            serde_json::Deserializer::from_str(&document).into_iter::<serde_json::Value>();
+        let value = values.next().expect("one JSON document").unwrap();
+
+        assert!(
+            values.next().is_none(),
+            "renderer emitted a second document"
+        );
+        assert!(document.ends_with('\n'));
+        assert_eq!(value["status"], "failed");
+        assert_eq!(value["exit_code"], 1);
+        assert_eq!(value["plan_id"], planned.plan_id());
+        assert_eq!(
+            value["plan"],
+            serde_json::to_value(planned.plan()).expect("serialized planned effects")
+        );
+        let results = value["results"].as_array().expect("result records");
+        let effects = value["plan"]["effects"]
+            .as_array()
+            .expect("planned effects");
+        assert_eq!(results.len(), effects.len());
+        assert!(results.iter().zip(effects).all(|(result, effect)| {
+            result["index"] == effect["index"]
+                && result["path"] == effect["path"]
+                && result["status"] == "not_attempted"
+                && result["observed"].is_null()
+        }));
+        assert_eq!(value["temporary_paths"], serde_json::json!([]));
+        assert_eq!(value["diagnostics"][0]["code"], "FOLIO-203");
+        assert_eq!(value["diagnostics"][0]["severity"], "error");
+    }
 
     /// The `warnings_human`/`clean_human` acceptance snapshots only cover
     /// counts of 0 and 5 for "warning", both of which read correctly as

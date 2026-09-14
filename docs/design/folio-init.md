@@ -1,7 +1,8 @@
 # Core `folio init` with optional Rust
 
-Status: revised implementation design, 2026-09-13. Resolves the first design
-review at the user's request. Implementation has not started.
+Status: implemented and reviewed as-built design authority, 2026-09-14. This
+records the first core/Rust scaffolding slice and does not claim completion of
+M1.
 
 ## Purpose and boundary
 

@@ -1,6 +1,7 @@
 //! Acceptance tests for the M1 `folio init` CLI boundary.
 
 use std::{
+    collections::BTreeMap,
     ffi::OsStr,
     fs,
     path::Path,
@@ -8,6 +9,15 @@ use std::{
 };
 
 use serde_json::Value;
+
+#[derive(Debug, PartialEq, Eq)]
+struct TreeObject {
+    kind: &'static str,
+    bytes: Option<Vec<u8>>,
+    readonly: bool,
+    #[cfg(unix)]
+    mode: u32,
+}
 
 fn folio() -> Command {
     Command::new(env!("CARGO_BIN_EXE_folio"))
@@ -87,6 +97,62 @@ fn assert_rejected_without_core_writes(root: &Path, output: &Output, code: &str)
     ] {
         assert!(!root.join(path).exists(), "unexpected write: {path}");
     }
+}
+
+fn destination_tree(root: &Path) -> BTreeMap<String, TreeObject> {
+    fn capture(root: &Path, path: &Path, objects: &mut BTreeMap<String, TreeObject>) {
+        let metadata = fs::symlink_metadata(path).expect("tree object metadata");
+        let file_type = metadata.file_type();
+        let kind = if file_type.is_dir() {
+            "directory"
+        } else if file_type.is_file() {
+            "file"
+        } else if file_type.is_symlink() {
+            "symlink"
+        } else {
+            "other"
+        };
+        let relative = if path == root {
+            ".".to_owned()
+        } else {
+            path.strip_prefix(root)
+                .unwrap()
+                .components()
+                .map(|component| component.as_os_str().to_str().expect("UTF-8 test path"))
+                .collect::<Vec<_>>()
+                .join("/")
+        };
+        objects.insert(
+            relative,
+            TreeObject {
+                kind,
+                bytes: file_type
+                    .is_file()
+                    .then(|| fs::read(path).expect("tree file bytes")),
+                readonly: metadata.permissions().readonly(),
+                #[cfg(unix)]
+                mode: {
+                    use std::os::unix::fs::PermissionsExt;
+                    metadata.permissions().mode() & 0o7777
+                },
+            },
+        );
+
+        if file_type.is_dir() {
+            let mut children = fs::read_dir(path)
+                .expect("tree directory")
+                .map(|entry| entry.expect("tree entry").path())
+                .collect::<Vec<_>>();
+            children.sort();
+            for child in children {
+                capture(root, &child, objects);
+            }
+        }
+    }
+
+    let mut objects = BTreeMap::new();
+    capture(root, root, &mut objects);
+    objects
 }
 
 fn assert_effects_match_files(root: &Path, preview: &Value) {
@@ -337,6 +403,8 @@ fn human_usage_errors_remain_clap_errors_on_stderr() {
 fn planning_conflict_json_matches_the_failure_snapshot() {
     let temp = tempfile::tempdir().unwrap();
     fs::create_dir(temp.path().join("project.toml")).unwrap();
+    fs::write(temp.path().join("project.toml/keep.txt"), "keep\n").unwrap();
+    let before = destination_tree(temp.path());
     let output = folio()
         .args([
             OsStr::new("init"),
@@ -356,6 +424,8 @@ fn planning_conflict_json_matches_the_failure_snapshot() {
     );
     let _ = json_stdout(&output);
     assert_rejected_without_core_writes(temp.path(), &output, "FOLIO-202");
+    assert_eq!(destination_tree(temp.path()), before);
+    assert!(temp.path().join("project.toml").is_dir());
 }
 
 #[cfg(unix)]
@@ -872,6 +942,8 @@ fn occupied_seed_rejects_all_changes_and_preserves_unrelated_paths() {
     fs::create_dir_all(temp.path().join("crates/other/src")).unwrap();
     fs::write(temp.path().join("crates/other/src/lib.rs"), "// keep\n").unwrap();
     fs::create_dir(temp.path().join("crates/demo")).unwrap();
+    fs::write(temp.path().join("crates/demo/occupied.txt"), "occupied\n").unwrap();
+    let before = destination_tree(temp.path());
 
     let output = folio()
         .args([
@@ -891,6 +963,7 @@ fn occupied_seed_rejects_all_changes_and_preserves_unrelated_paths() {
         .expect("folio runs");
 
     assert_rejected_without_core_writes(temp.path(), &output, "FOLIO-202");
+    assert_eq!(destination_tree(temp.path()), before);
     assert!(!temp.path().join("project.toml").exists());
     assert_eq!(
         fs::read(temp.path().join("unrelated.txt")).unwrap(),

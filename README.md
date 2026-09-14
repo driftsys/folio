@@ -46,7 +46,7 @@ folio init demo --name io.example.demo --ecosystem rust \
 Adopt an existing Cargo workspace while preserving its Cargo files and source:
 
 ```sh
-folio init . --ecosystem rust
+folio init . --name io.example.demo --ecosystem rust
 ```
 
 `folio init` is synchronous and offline; it does not invoke Cargo, Git, or any
