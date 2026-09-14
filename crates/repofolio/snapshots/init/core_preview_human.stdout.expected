@@ -1,0 +1,8 @@
+plan <PLAN_ID>
+mkdir .
+create .editorconfig
+create .gitattributes
+create .gitignore
+create README.md
+create project.toml
+create .folio.lock

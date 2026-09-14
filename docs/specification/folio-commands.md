@@ -1,8 +1,9 @@
 # folio command surface — specification
 
 _Status: **forward-looking**. This document specifies the command surface for
-folio v0.2 through v0.5. Only `folio check` and `folio registry` are
-implemented today; each has its own as-built specification alongside this one.
+folio v0.2 through v0.5. `folio check`, `folio registry`, and the reviewed
+core/Rust slice of `folio init` are implemented today; each has its own as-built
+specification alongside this one.
 The reviewed behavior below is agreed but not yet built; remaining schema
 and flag-combination details are identified at the end._
 

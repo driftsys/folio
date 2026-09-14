@@ -1,0 +1,236 @@
+{
+  "schema_version": 1,
+  "status": "planned",
+  "exit_code": 0,
+  "plan_id": "<PLAN_ID>",
+  "plan": {
+    "schema_version": 1,
+    "command": "init",
+    "root": "<ROOT>",
+    "options": {
+      "ecosystem": null,
+      "name": "io.example.demo",
+      "project_version": "0.1.0",
+      "crate_name": null,
+      "crate_kind": null
+    },
+    "inputs": [
+      {
+        "path": ".",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": ".editorconfig",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": ".folio.lock",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": ".gitattributes",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": ".gitignore",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "README.md",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "project.json",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "project.toml",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "project.yaml",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      }
+    ],
+    "preserved": [],
+    "effects": [
+      {
+        "index": 0,
+        "path": ".",
+        "operation": "mkdir",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "directory",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": 493,
+          "readonly": false
+        },
+        "content": null
+      },
+      {
+        "index": 1,
+        "path": ".editorconfig",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "a38dc184aabf62d6bea89d602420a10eb74d0cf4c464968cf6b597670752e669",
+          "bytes": 78,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "root = true\n\n[*]\ncharset = utf-8\nend_of_line = lf\ninsert_final_newline = true\n"
+      },
+      {
+        "index": 2,
+        "path": ".gitattributes",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "e753774a5c6c845d5b43db5e4e133c8b7308c233f036517be1e2ae01cb068790",
+          "bytes": 12,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "* text=auto\n"
+      },
+      {
+        "index": 3,
+        "path": ".gitignore",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "215b57fd5b567a8dc653f8d81acec34d1168019e84874c5bd3ae3b8f9daa6a29",
+          "bytes": 35,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "# Generated core defaults by folio\n"
+      },
+      {
+        "index": 4,
+        "path": "README.md",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "f6f1f66a33fa90924b3da70576fc5f8c665319c6906d8c071367b2f7a2192d9e",
+          "bytes": 18,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "# io.example.demo\n"
+      },
+      {
+        "index": 5,
+        "path": "project.toml",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "92f0725b0b2ccf41d749f31e44674d3ce3f59a7e55b0c1dd1435b7be983acf84",
+          "bytes": 108,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "\"$schema\" = \"https://driftsys.github.io/schemas/project/v1.json\"\nname = \"io.example.demo\"\nversion = \"0.1.0\"\n"
+      },
+      {
+        "index": 6,
+        "path": ".folio.lock",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "e131e0deea4a8d791a93d29680f9e2fc54ec836694b477d5637e5de764c7e849",
+          "bytes": 766,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "schema_version = 1\n\n[ecosystems]\n\n[ecosystems.repofolio]\nsource = \"builtin\"\nrevision = 1\n\n[files]\n\n[files.\"project.toml\"]\necosystem = \"repofolio\"\ngenerated_sha256 = \"92f0725b0b2ccf41d749f31e44674d3ce3f59a7e55b0c1dd1435b7be983acf84\"\n\n[files.\"README.md\"]\necosystem = \"repofolio\"\ngenerated_sha256 = \"f6f1f66a33fa90924b3da70576fc5f8c665319c6906d8c071367b2f7a2192d9e\"\n\n[files.\".gitattributes\"]\necosystem = \"repofolio\"\ngenerated_sha256 = \"e753774a5c6c845d5b43db5e4e133c8b7308c233f036517be1e2ae01cb068790\"\n\n[files.\".editorconfig\"]\necosystem = \"repofolio\"\ngenerated_sha256 = \"a38dc184aabf62d6bea89d602420a10eb74d0cf4c464968cf6b597670752e669\"\n\n[files.\".gitignore\"]\necosystem = \"repofolio\"\ngenerated_sha256 = \"215b57fd5b567a8dc653f8d81acec34d1168019e84874c5bd3ae3b8f9daa6a29\"\n"
+      }
+    ]
+  },
+  "diagnostics": []
+}

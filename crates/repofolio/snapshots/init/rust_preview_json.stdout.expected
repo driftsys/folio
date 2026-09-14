@@ -1,0 +1,468 @@
+{
+  "schema_version": 1,
+  "status": "planned",
+  "exit_code": 0,
+  "plan_id": "<PLAN_ID>",
+  "plan": {
+    "schema_version": 1,
+    "command": "init",
+    "root": "<ROOT>",
+    "options": {
+      "ecosystem": "rust",
+      "name": "io.example.demo",
+      "project_version": "1.2.3",
+      "crate_name": "demo",
+      "crate_kind": "bin"
+    },
+    "inputs": [
+      {
+        "path": ".",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": ".editorconfig",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": ".folio.lock",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": ".gitattributes",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": ".gitignore",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": ".rustfmt.toml",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "Cargo.lock",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "Cargo.toml",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "README.md",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "crates",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "crates/demo",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "crates/demo/Cargo.toml",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "crates/demo/src",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "crates/demo/src/main.rs",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "project.json",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "project.toml",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "project.yaml",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      },
+      {
+        "path": "rustfmt.toml",
+        "kind": "missing",
+        "sha256": null,
+        "bytes": null,
+        "unix_mode": null,
+        "readonly": null
+      }
+    ],
+    "preserved": [],
+    "effects": [
+      {
+        "index": 0,
+        "path": ".",
+        "operation": "mkdir",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "directory",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": 493,
+          "readonly": false
+        },
+        "content": null
+      },
+      {
+        "index": 1,
+        "path": "crates",
+        "operation": "mkdir",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "directory",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": 493,
+          "readonly": false
+        },
+        "content": null
+      },
+      {
+        "index": 2,
+        "path": "crates/demo",
+        "operation": "mkdir",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "directory",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": 493,
+          "readonly": false
+        },
+        "content": null
+      },
+      {
+        "index": 3,
+        "path": "crates/demo/src",
+        "operation": "mkdir",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "directory",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": 493,
+          "readonly": false
+        },
+        "content": null
+      },
+      {
+        "index": 4,
+        "path": ".editorconfig",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "a38dc184aabf62d6bea89d602420a10eb74d0cf4c464968cf6b597670752e669",
+          "bytes": 78,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "root = true\n\n[*]\ncharset = utf-8\nend_of_line = lf\ninsert_final_newline = true\n"
+      },
+      {
+        "index": 5,
+        "path": ".gitattributes",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "e753774a5c6c845d5b43db5e4e133c8b7308c233f036517be1e2ae01cb068790",
+          "bytes": 12,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "* text=auto\n"
+      },
+      {
+        "index": 6,
+        "path": ".gitignore",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "91108fbca898a493cce0a8794d09e8acfd7948b31cf9e9c5de68927413feaadc",
+          "bytes": 80,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "# Generated core defaults by folio\n# BEGIN folio:rust\n/target/\n# END folio:rust\n"
+      },
+      {
+        "index": 7,
+        "path": "Cargo.lock",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "1337b43b5c36df0b112389142fa3bff76d0c04644f9626807ca6a1ca46dfd906",
+          "bytes": 148,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "# This file is automatically @generated by Cargo.\n# It is not intended for manual editing.\nversion = 3\n\n[[package]]\nname = \"demo\"\nversion = \"1.2.3\"\n"
+      },
+      {
+        "index": 8,
+        "path": "Cargo.toml",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "d9372ea4d7993eb6973a0db5f96040af9d20e8a7432cb8402764819be9901671",
+          "bytes": 109,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "[workspace]\nresolver = \"2\"\nmembers = [\"crates/demo\"]\n\n[workspace.package]\nversion = \"1.2.3\"\nedition = \"2021\"\n"
+      },
+      {
+        "index": 9,
+        "path": "README.md",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "c740e2a6d1e30b862eeb15833679eb18d7e5c34af73d6b4c9158909f2443e0eb",
+          "bytes": 105,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "# io.example.demo\n## Cargo\n\nBuild with `cargo build --workspace` and test with `cargo test --workspace`.\n"
+      },
+      {
+        "index": 10,
+        "path": "crates/demo/Cargo.toml",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "4a0010c72fdbc8fa71a801c06f0d75c88f7cf8e66c75e520f9ffd27677b9dd42",
+          "bytes": 90,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "[package]\nname = \"demo\"\nversion.workspace = true\nedition.workspace = true\n\n[dependencies]\n"
+      },
+      {
+        "index": 11,
+        "path": "crates/demo/src/main.rs",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "c8e0583694bb1e0188dbe28fe0d65ac1130723c55f968b6262b906c147f72549",
+          "bytes": 45,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "fn main() {\n    println!(\"Hello, world!\");\n}\n"
+      },
+      {
+        "index": 12,
+        "path": "project.toml",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "8a9e7b1203b32e419fb228cde70ea11d3ebdc1042c507502a724dd6ee2938be4",
+          "bytes": 108,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "\"$schema\" = \"https://driftsys.github.io/schemas/project/v1.json\"\nname = \"io.example.demo\"\nversion = \"1.2.3\"\n"
+      },
+      {
+        "index": 13,
+        "path": "rustfmt.toml",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "f1a22634bbffec62822faa208b352d302c19c2f70e29e57613b9df18d7c2fc36",
+          "bytes": 17,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "edition = \"2021\"\n"
+      },
+      {
+        "index": 14,
+        "path": ".folio.lock",
+        "operation": "create",
+        "before": {
+          "kind": "missing",
+          "sha256": null,
+          "bytes": null,
+          "unix_mode": null,
+          "readonly": null
+        },
+        "after": {
+          "kind": "file",
+          "sha256": "35d5fbc424dd8c1bde82d75c6e4196ed977bde278832486b0dca824fb55540ae",
+          "bytes": 1713,
+          "unix_mode": 420,
+          "readonly": false
+        },
+        "content": "schema_version = 1\n\n[ecosystems]\n\n[ecosystems.repofolio]\nsource = \"builtin\"\nrevision = 1\n\n[ecosystems.rust]\nsource = \"builtin\"\nrevision = 1\nseed = { name = \"demo\", kind = \"bin\" }\n\n[files]\n\n[files.\"project.toml\"]\necosystem = \"repofolio\"\ngenerated_sha256 = \"8a9e7b1203b32e419fb228cde70ea11d3ebdc1042c507502a724dd6ee2938be4\"\n\n[files.\"README.md\"]\necosystem = \"repofolio\"\ngenerated_sha256 = \"c740e2a6d1e30b862eeb15833679eb18d7e5c34af73d6b4c9158909f2443e0eb\"\n\n[files.\".gitattributes\"]\necosystem = \"repofolio\"\ngenerated_sha256 = \"e753774a5c6c845d5b43db5e4e133c8b7308c233f036517be1e2ae01cb068790\"\n\n[files.\".editorconfig\"]\necosystem = \"repofolio\"\ngenerated_sha256 = \"a38dc184aabf62d6bea89d602420a10eb74d0cf4c464968cf6b597670752e669\"\n\n[files.\".gitignore\"]\necosystem = \"repofolio\"\ngenerated_sha256 = \"91108fbca898a493cce0a8794d09e8acfd7948b31cf9e9c5de68927413feaadc\"\n\n[files.\"Cargo.toml\"]\necosystem = \"rust\"\ngenerated_sha256 = \"d9372ea4d7993eb6973a0db5f96040af9d20e8a7432cb8402764819be9901671\"\n\n[files.\"Cargo.lock\"]\necosystem = \"rust\"\ngenerated_sha256 = \"1337b43b5c36df0b112389142fa3bff76d0c04644f9626807ca6a1ca46dfd906\"\n\n[files.\"crates/demo/Cargo.toml\"]\necosystem = \"rust\"\ngenerated_sha256 = \"4a0010c72fdbc8fa71a801c06f0d75c88f7cf8e66c75e520f9ffd27677b9dd42\"\n\n[files.\"crates/demo/src/main.rs\"]\necosystem = \"rust\"\ngenerated_sha256 = \"c8e0583694bb1e0188dbe28fe0d65ac1130723c55f968b6262b906c147f72549\"\n\n[files.\"rustfmt.toml\"]\necosystem = \"rust\"\ngenerated_sha256 = \"f1a22634bbffec62822faa208b352d302c19c2f70e29e57613b9df18d7c2fc36\"\n\n[sections]\n\n[sections.\".gitignore\"]\n\n[sections.\".gitignore\".\"folio:rust\"]\necosystem = \"rust\"\ngenerated_sha256 = \"c7e3c39dc8873a805fea7b91d0145ee5af1e3e5a1d37c3c6adda7b57e8a6d62b\"\nnewline = \"lf\"\n"
+      }
+    ]
+  },
+  "diagnostics": []
+}
