@@ -11,6 +11,8 @@
 use snapbox::cmd::Command;
 use snapbox::file;
 
+use repofolio_templates::InitDiagnosticCode;
+
 fn folio() -> Command {
     Command::new(assert_cmd::cargo::cargo_bin("folio"))
 }
@@ -45,4 +47,27 @@ fn registry_rejects_an_unrecognized_format_value() {
         .arg("human")
         .assert()
         .code(2);
+}
+
+#[test]
+fn init_diagnostic_codes_match_the_shared_registry_strings() {
+    let envelope_codes = serde_json::to_value([
+        InitDiagnosticCode::InvalidInput,
+        InitDiagnosticCode::Conflict,
+        InitDiagnosticCode::PlanChanged,
+        InitDiagnosticCode::OperationFailed,
+        InitDiagnosticCode::VerificationFailed,
+    ])
+    .expect("init codes serialize");
+    let registry_codes: Vec<serde_json::Value> = repofolio_core::code_registry()
+        .into_iter()
+        .filter(|entry| entry.code.starts_with("FOLIO-2"))
+        .map(|entry| serde_json::Value::String(entry.code))
+        .collect();
+
+    assert_eq!(
+        envelope_codes,
+        serde_json::Value::Array(registry_codes),
+        "init envelope codes and shared registry codes must stay identical"
+    );
 }

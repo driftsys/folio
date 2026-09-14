@@ -29,10 +29,9 @@ pub struct CodeEntry {
     pub description: String,
 }
 
-/// Every `FOLIO-` code this milestone defines, in numeric order. Kept in
-/// one place so `folio registry` and `rules.rs`'s module doc describe
-/// the same five codes; if a code is ever added or its meaning changes,
-/// both need updating together.
+/// Every `FOLIO-` code this milestone defines, in numeric order. The first
+/// five describe `check` rules; the final five describe the M1 `init`
+/// failures specified by `docs/design/folio-init.md`.
 pub fn code_registry() -> Vec<CodeEntry> {
     vec![
         CodeEntry {
@@ -72,6 +71,31 @@ pub fn code_registry() -> Vec<CodeEntry> {
             description: "A recommended path for an active layer is absent \
                 from the repository."
                 .to_string(),
+        },
+        CodeEntry {
+            code: "FOLIO-201".to_string(),
+            severity: Severity::Error,
+            description: "Invalid options or malformed/invalid input data.".to_string(),
+        },
+        CodeEntry {
+            code: "FOLIO-202".to_string(),
+            severity: Severity::Error,
+            description: "Ownership, path, layout, revision or identity conflict.".to_string(),
+        },
+        CodeEntry {
+            code: "FOLIO-203".to_string(),
+            severity: Severity::Error,
+            description: "Expected plan mismatch or changed observed inputs.".to_string(),
+        },
+        CodeEntry {
+            code: "FOLIO-204".to_string(),
+            severity: Severity::Error,
+            description: "Filesystem or rendering operation failed.".to_string(),
+        },
+        CodeEntry {
+            code: "FOLIO-205".to_string(),
+            severity: Severity::Error,
+            description: "Written bytes/permissions differ from the planned effect.".to_string(),
         },
     ]
 }
@@ -118,7 +142,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn code_registry_has_exactly_the_five_milestone_codes_in_order() {
+    fn code_registry_has_exactly_the_ten_milestone_codes_in_order() {
         let entries = code_registry();
         let codes: Vec<&str> = entries.iter().map(|e| e.code.as_str()).collect();
         assert_eq!(
@@ -128,7 +152,12 @@ mod tests {
                 "FOLIO-002",
                 "FOLIO-003",
                 "FOLIO-101",
-                "FOLIO-102"
+                "FOLIO-102",
+                "FOLIO-201",
+                "FOLIO-202",
+                "FOLIO-203",
+                "FOLIO-204",
+                "FOLIO-205"
             ]
         );
     }
@@ -153,6 +182,11 @@ mod tests {
                 ("FOLIO-003", Severity::Error),
                 ("FOLIO-101", Severity::Error),
                 ("FOLIO-102", Severity::Warning),
+                ("FOLIO-201", Severity::Error),
+                ("FOLIO-202", Severity::Error),
+                ("FOLIO-203", Severity::Error),
+                ("FOLIO-204", Severity::Error),
+                ("FOLIO-205", Severity::Error),
             ]
         );
     }
@@ -185,7 +219,7 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&actual).expect("valid json");
 
         let codes = value["codes"].as_array().expect("codes is an array");
-        assert_eq!(codes.len(), 5);
+        assert_eq!(codes.len(), 10);
         assert_eq!(codes[0]["code"], "FOLIO-001");
         assert_eq!(codes[0]["severity"], "error");
         assert!(codes[0]["description"].is_string());

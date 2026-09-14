@@ -42,3 +42,4 @@ sha2 = "0.10"
 # Same pattern as driftsys/git-std.
 repofolio-core = { version = "0.1.0", path = "crates/repofolio-core" }
 repofolio-manifest = { version = "0.1.0", path = "crates/repofolio-manifest" }
+repofolio-templates = { version = "0.1.0", path = "crates/repofolio-templates" }

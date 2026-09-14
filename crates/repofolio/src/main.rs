@@ -7,21 +7,28 @@
 //! process exit status: 0 when clean or warnings-only (so continuous
 //! integration can annotate a build without failing it), 1 when at least
 //! one error-severity finding is present, 2 on a usage or internal
-//! failure. `init` and `add` come later in the same milestone, once
-//! `check` has a vertical slice — this file does not implement them yet.
+//! failure. `init` adds the reviewed M1 plan/apply surface from
+//! docs/design/folio-init.md; `add` remains later in the milestone.
 //!
 //! `registry` (added after the original check-plan, per CLAUDE.md's
 //! non-negotiable architecture decision 6) wires `repofolio_core::
 //! Registry` onto the command line; see
 //! docs/specification/folio-registry.md.
 
+use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{bail, Context, Result};
+use clap::error::ErrorKind;
 use clap::{Parser, Subcommand, ValueEnum};
 
 use repofolio_core::{check, Location, Registry, Report, Severity};
+use repofolio_templates::{
+    apply_init, plan_init, ApplyEnvelope, CrateKind, EcosystemSelection, EffectOperation,
+    EffectResultStatus, InitDiagnostic, InitDiagnosticCode, InitFailure, InitRequest, InitSeverity,
+    PlannedInit, PreservationReason, PreviewEnvelope,
+};
 
 #[derive(Parser)]
 #[command(
@@ -46,6 +53,55 @@ enum Command {
         format: Format,
     },
 
+    /// Initialize a core Repofolio project, optionally with Rust.
+    Init {
+        /// Destination directory. Defaults to the current directory.
+        path: Option<PathBuf>,
+
+        /// Reverse-domain project identity.
+        #[arg(long, value_name = "NAME")]
+        name: Option<String>,
+
+        /// Project semantic version.
+        #[arg(long, value_name = "VERSION")]
+        project_version: Option<String>,
+
+        /// Optional built-in ecosystem to initialize.
+        #[arg(long, value_enum, value_name = "ECOSYSTEM")]
+        ecosystem: Option<InitEcosystem>,
+
+        /// Rust workspace member name.
+        #[arg(
+            long,
+            value_name = "NAME",
+            requires = "crate_kind",
+            requires = "ecosystem"
+        )]
+        crate_name: Option<String>,
+
+        /// Rust workspace member type.
+        #[arg(
+            long,
+            value_enum,
+            value_name = "KIND",
+            requires = "crate_name",
+            requires = "ecosystem"
+        )]
+        crate_kind: Option<InitCrateKind>,
+
+        /// Preview the complete effect plan without writing.
+        #[arg(long, conflicts_with = "expect_plan")]
+        dry_run: bool,
+
+        /// Output format.
+        #[arg(long, value_enum, default_value = "human")]
+        format: Format,
+
+        /// Apply only when the recomputed plan has this SHA-256 ID.
+        #[arg(long, value_name = "SHA256")]
+        expect_plan: Option<String>,
+    },
+
     /// Dump the FOLIO- diagnostic code registry and the ecosystem
     /// registry as one document: the tool-contract clause CLAUDE.md
     /// requires of every orchestrated tool, folio included.
@@ -68,8 +124,26 @@ enum RegistryFormat {
     Json,
 }
 
+#[derive(Copy, Clone, PartialEq, Eq, ValueEnum)]
+enum InitEcosystem {
+    Rust,
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, ValueEnum)]
+enum InitCrateKind {
+    Bin,
+    Lib,
+}
+
 fn main() -> ExitCode {
-    match run() {
+    let args: Vec<OsString> = std::env::args_os().collect();
+    let init_json = requests_init_json(&args);
+    let cli = match Cli::try_parse_from(&args) {
+        Ok(cli) => cli,
+        Err(error) => return render_parse_error(error, init_json),
+    };
+
+    match run(cli) {
         Ok(exit_code) => exit_code,
         Err(err) => {
             eprintln!("error: {err:#}");
@@ -78,12 +152,225 @@ fn main() -> ExitCode {
     }
 }
 
-fn run() -> Result<ExitCode> {
-    let cli = Cli::parse();
-
+fn run(cli: Cli) -> Result<ExitCode> {
     match cli.command {
         Command::Check { path, format } => run_check(path, format),
+        Command::Init {
+            path,
+            name,
+            project_version,
+            ecosystem,
+            crate_name,
+            crate_kind,
+            dry_run,
+            format,
+            expect_plan,
+        } => run_init(
+            InitRequest {
+                path: path.unwrap_or_else(|| PathBuf::from(".")),
+                name,
+                project_version,
+                ecosystem: ecosystem.map(|value| match value {
+                    InitEcosystem::Rust => EcosystemSelection::Rust,
+                }),
+                crate_name,
+                crate_kind: crate_kind.map(|value| match value {
+                    InitCrateKind::Bin => CrateKind::Bin,
+                    InitCrateKind::Lib => CrateKind::Lib,
+                }),
+            },
+            dry_run,
+            format,
+            expect_plan,
+        ),
         Command::Registry { format } => run_registry(format),
+    }
+}
+
+fn requests_init_json(args: &[OsString]) -> bool {
+    if args.get(1).map(OsString::as_os_str) != Some(OsStr::new("init")) {
+        return false;
+    }
+
+    let mut arguments = args.iter().skip(2);
+    while let Some(argument) = arguments.next() {
+        if argument == "--" {
+            break;
+        }
+        if argument == "--format=json" {
+            return true;
+        }
+        if argument == "--format"
+            && arguments
+                .next()
+                .is_some_and(|value| value == OsStr::new("json"))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn render_parse_error(error: clap::Error, init_json: bool) -> ExitCode {
+    if init_json
+        && !matches!(
+            error.kind(),
+            ErrorKind::DisplayHelp | ErrorKind::DisplayVersion
+        )
+    {
+        let failure = InitFailure {
+            exit_code: 2,
+            diagnostics: vec![InitDiagnostic {
+                code: InitDiagnosticCode::InvalidInput,
+                severity: InitSeverity::Error,
+                path: None,
+                message: single_line(&error.to_string()),
+            }],
+        };
+        let envelope = ApplyEnvelope::before_plan(failure);
+        match print_apply_json(&envelope) {
+            Ok(()) => ExitCode::from(2),
+            Err(serialization_error) => {
+                eprintln!("error: {serialization_error:#}");
+                ExitCode::from(2)
+            }
+        }
+    } else {
+        let exit_code = error.exit_code();
+        if let Err(print_error) = error.print() {
+            eprintln!("error: failed to print command-line error: {print_error}");
+            return ExitCode::from(2);
+        }
+        ExitCode::from(u8::try_from(exit_code).unwrap_or(2))
+    }
+}
+
+fn run_init(
+    request: InitRequest,
+    dry_run: bool,
+    format: Format,
+    expected_plan: Option<String>,
+) -> Result<ExitCode> {
+    let planned = match plan_init(&request) {
+        Ok(planned) => planned,
+        Err(failure) => {
+            let exit_code = failure.exit_code;
+            let envelope = ApplyEnvelope::before_plan(failure);
+            render_apply(&envelope, format)?;
+            return Ok(ExitCode::from(exit_code));
+        }
+    };
+
+    if dry_run {
+        render_preview(&planned, format)?;
+        return Ok(ExitCode::from(0));
+    }
+
+    let envelope = apply_init(&planned, expected_plan.as_deref());
+    let exit_code = envelope.exit_code();
+    render_apply(&envelope, format)?;
+    Ok(ExitCode::from(exit_code))
+}
+
+fn render_preview(planned: &PlannedInit, format: Format) -> Result<()> {
+    match format {
+        Format::Json => {
+            let envelope = PreviewEnvelope::from_plan(planned);
+            let json = serde_json::to_string_pretty(&envelope)
+                .context("failed to serialize the init preview as JSON")?;
+            println!("{json}");
+        }
+        Format::Human => print_init_preview_human(planned),
+    }
+    Ok(())
+}
+
+fn render_apply(envelope: &ApplyEnvelope, format: Format) -> Result<()> {
+    match format {
+        Format::Json => print_apply_json(envelope)?,
+        Format::Human => print_init_apply_human(envelope),
+    }
+    Ok(())
+}
+
+fn print_apply_json(envelope: &ApplyEnvelope) -> Result<()> {
+    let json = serde_json::to_string_pretty(envelope)
+        .context("failed to serialize the init result as JSON")?;
+    println!("{json}");
+    Ok(())
+}
+
+fn print_init_preview_human(planned: &PlannedInit) {
+    println!("plan {}", planned.plan_id());
+    for preserved in planned.plan().preserved() {
+        println!(
+            "preserve {} {}",
+            preservation_label(preserved.reason()),
+            preserved.path()
+        );
+    }
+    for effect in planned.plan().effects() {
+        println!("{} {}", operation_label(effect.operation()), effect.path());
+    }
+}
+
+fn print_init_apply_human(envelope: &ApplyEnvelope) {
+    if let Some(plan_id) = envelope.plan_id() {
+        println!("plan {plan_id}");
+    }
+    for result in envelope.results() {
+        println!("{} {}", result_status_label(result.status()), result.path());
+    }
+    print_init_diagnostics(envelope.diagnostics());
+}
+
+fn print_init_diagnostics(diagnostics: &[InitDiagnostic]) {
+    for diagnostic in diagnostics {
+        let path = diagnostic
+            .path
+            .as_deref()
+            .map(|path| format!(" {path}"))
+            .unwrap_or_default();
+        println!(
+            "error {}{}: {}",
+            init_code_label(diagnostic.code),
+            path,
+            single_line(&diagnostic.message)
+        );
+    }
+}
+
+fn preservation_label(reason: PreservationReason) -> &'static str {
+    match reason {
+        PreservationReason::ExistingUnmanaged => "existing_unmanaged",
+        PreservationReason::ExistingGenerated => "existing_generated",
+        PreservationReason::ExistingAlternative => "existing_alternative",
+    }
+}
+
+fn operation_label(operation: EffectOperation) -> &'static str {
+    match operation {
+        EffectOperation::Mkdir => "mkdir",
+        EffectOperation::Create => "create",
+        EffectOperation::Replace => "replace",
+    }
+}
+
+fn result_status_label(status: EffectResultStatus) -> &'static str {
+    match status {
+        EffectResultStatus::Verified => "verified",
+        EffectResultStatus::Failed => "failed",
+        EffectResultStatus::NotAttempted => "not_attempted",
+    }
+}
+
+fn init_code_label(code: InitDiagnosticCode) -> &'static str {
+    match code {
+        InitDiagnosticCode::InvalidInput => "FOLIO-201",
+        InitDiagnosticCode::Conflict => "FOLIO-202",
+        InitDiagnosticCode::PlanChanged => "FOLIO-203",
+        InitDiagnosticCode::OperationFailed => "FOLIO-204",
+        InitDiagnosticCode::VerificationFailed => "FOLIO-205",
     }
 }
 

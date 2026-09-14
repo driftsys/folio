@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "status": "failed",
+  "exit_code": 1,
+  "plan_id": null,
+  "plan": null,
+  "results": [],
+  "temporary_paths": [],
+  "diagnostics": [
+    {
+      "code": "FOLIO-202",
+      "severity": "error",
+      "path": "project.toml",
+      "message": "A project manifest path is occupied by a directory."
+    }
+  ]
+}

@@ -24,6 +24,31 @@
       "code": "FOLIO-102",
       "severity": "warning",
       "description": "A recommended path for an active layer is absent from the repository."
+    },
+    {
+      "code": "FOLIO-201",
+      "severity": "error",
+      "description": "Invalid options or malformed/invalid input data."
+    },
+    {
+      "code": "FOLIO-202",
+      "severity": "error",
+      "description": "Ownership, path, layout, revision or identity conflict."
+    },
+    {
+      "code": "FOLIO-203",
+      "severity": "error",
+      "description": "Expected plan mismatch or changed observed inputs."
+    },
+    {
+      "code": "FOLIO-204",
+      "severity": "error",
+      "description": "Filesystem or rendering operation failed."
+    },
+    {
+      "code": "FOLIO-205",
+      "severity": "error",
+      "description": "Written bytes/permissions differ from the planned effect."
     }
   ],
   "ecosystems": [

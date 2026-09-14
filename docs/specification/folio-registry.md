@@ -28,14 +28,27 @@ not read as prose, so no human-readable rendering exists.
 }
 ```
 
-`codes` is the same five-entry registry documented in
-`docs/specification/folio-check.md`'s "The `FOLIO-` diagnostic registry"
-section, in the same numeric order. Each entry's `severity` is the code's
-*nominal* severity — the severity it reports at when it actually fires —
-not a variable field: `FOLIO-002`'s info-severity "skipped" case is a
-message-level nuance of one particular finding (see
+`codes` has ten entries in numeric order. Five belong to `check` and are
+documented in `docs/specification/folio-check.md`'s "The `FOLIO-` diagnostic
+registry" section. Five belong to `init` and are shared by its preview/apply
+envelopes:
+
+| Code | Severity | Condition |
+| --- | --- | --- |
+| `FOLIO-201` | error | Invalid options or malformed/invalid input data. |
+| `FOLIO-202` | error | Ownership, path, layout, revision or identity conflict. |
+| `FOLIO-203` | error | Expected plan mismatch or changed observed inputs. |
+| `FOLIO-204` | error | Filesystem or rendering operation failed. |
+| `FOLIO-205` | error | Written bytes/permissions differ from the planned effect. |
+
+Each entry's `severity` is the code's *nominal* severity — the severity it
+reports at when it actually fires — not a variable field: `FOLIO-002`'s
+info-severity "skipped" case is a message-level nuance of one particular
+finding (see
 `docs/decisions/0004-schema-validation-skip-reported-as-info-severity.md`),
-not a fact about the code itself, so it is listed here as `error`.
+not a fact about the code itself, so it is listed here as `error`. The init
+codes always have error severity; their exit grades live in the init envelope
+and are specified by `docs/design/folio-init.md`.
 
 `ecosystems` is exactly the two `Ecosystem` values `pipeline::check` uses
 (`repofolio_ecosystem()`, `rust_ecosystem()`), serialized in the same
@@ -50,6 +63,6 @@ no second list of ecosystems that could drift from the first.
 `0` always, unless JSON serialization itself fails — an internal error,
 surfaced through the same `Result`-based `Err` path as `check`'s own
 internal failures, exiting `2`. An unrecognized `--format` value is a
-separate usage failure: `Cli::parse()`, at the top of `run()`, rejects it
-before command dispatch ever reaches `run_registry` (its own error
-message and exit `2`, not the path above).
+separate usage failure: `Cli::try_parse_from()`, before command dispatch,
+rejects it before `run_registry` (its own error message and exit `2`, not the
+path above).
