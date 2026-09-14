@@ -202,6 +202,13 @@ fn apply_init_with_hook(
     }
     let root = match canonical_destination(Path::new(&planned.plan.root)) {
         Ok(root) => root,
+        Err(failure)
+            if failure.diagnostics.first().is_some_and(|diagnostic| {
+                diagnostic.code == InitDiagnosticCode::OperationFailed
+            }) =>
+        {
+            return from_failure(planned, failure);
+        }
         Err(_) => {
             return rejected(
                 planned,
@@ -211,6 +218,14 @@ fn apply_init_with_hook(
             )
         }
     };
+    if root.display != planned.plan.root {
+        return rejected(
+            planned,
+            InitDiagnosticCode::PlanChanged,
+            Some(".".into()),
+            "The destination root changed after planning.",
+        );
+    }
 
     for input in &planned.plan.inputs {
         let path = match relative_path(Path::new(&input.path)) {
@@ -416,7 +431,6 @@ fn validate_plan(plan: &InitPlan) -> Result<(), InitFailure> {
     }
     let root = Path::new(&plan.root);
     if !root.is_absolute()
-        || root.to_str() != Some(plan.root.as_str())
         || root
             .components()
             .any(|component| matches!(component, Component::CurDir | Component::ParentDir))
@@ -948,6 +962,55 @@ mod tests {
             multi_file_plan(temp.path()),
             |plan| plan.command = "tampered".into(),
             false,
+        );
+    }
+
+    #[test]
+    fn mkdir_with_read_only_after_state_is_rejected_before_mutation() {
+        let temp = tempfile::tempdir().unwrap();
+        let root_path = temp.path().join("demo");
+        let root = canonical_destination(&root_path).unwrap();
+        let mut builder = InitPlanBuilder::new(
+            root,
+            InitOptions {
+                ecosystem: None,
+                name: Some("io.example.demo".into()),
+                project_version: Some("0.1.0".into()),
+                crate_name: None,
+                crate_kind: None,
+            },
+        );
+        let before = builder.capture(".").unwrap().state();
+        builder
+            .mkdir(relative_path(Path::new(".")).unwrap(), before)
+            .unwrap();
+        let planned = builder.seal().unwrap();
+
+        assert_structurally_rejected(
+            temp.path(),
+            planned,
+            |plan| plan.effects[0].after.readonly = Some(true),
+            true,
+        );
+    }
+
+    #[test]
+    fn replacement_with_changed_read_only_state_is_rejected_before_mutation() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut planned = replacement_plan(temp.path());
+        let before_readonly = planned.plan.effects[0].before.readonly.unwrap();
+        planned.plan.effects[0].after.readonly = Some(!before_readonly);
+        planned.plan_id = plan_id(&planned.plan).unwrap();
+
+        let envelope = apply_init(&planned, None);
+        assert_eq!(envelope.status(), ApplyStatus::Failed);
+        assert_eq!(
+            envelope.diagnostics()[0].code,
+            InitDiagnosticCode::InvalidInput
+        );
+        assert_eq!(
+            std::fs::read_to_string(temp.path().join("README.md")).unwrap(),
+            "old\n"
         );
     }
 

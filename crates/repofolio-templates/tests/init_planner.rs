@@ -330,6 +330,66 @@ fn root_symlink_drift_after_preview_is_plan_changed_with_no_effect_attempts() {
     assert!(target.read_dir().unwrap().next().is_none());
 }
 
+#[cfg(unix)]
+#[test]
+fn retargeted_root_ancestor_after_preview_is_plan_changed_without_redirected_writes() {
+    use std::os::unix::fs::symlink;
+
+    let parent = tempfile::tempdir().unwrap();
+    let ancestor = parent.path().join("ancestor");
+    let moved_ancestor = parent.path().join("moved-ancestor");
+    let alternate = parent.path().join("alternate");
+    let destination = ancestor.join("demo");
+    std::fs::create_dir(&ancestor).unwrap();
+    std::fs::create_dir(&alternate).unwrap();
+    let planned = plan_init(&request(&destination, false)).unwrap();
+
+    std::fs::rename(&ancestor, &moved_ancestor).unwrap();
+    symlink(&alternate, &ancestor).unwrap();
+
+    let envelope = apply_init(&planned, Some(planned.plan_id()));
+    assert_eq!(envelope.status(), ApplyStatus::Failed);
+    assert_eq!(
+        envelope.diagnostics()[0].code,
+        InitDiagnosticCode::PlanChanged
+    );
+    assert!(envelope
+        .results()
+        .iter()
+        .all(|result| result.status() == EffectResultStatus::NotAttempted));
+    assert!(!alternate.join("demo").exists());
+    assert!(!moved_ancestor.join("demo").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn unreadable_root_ancestor_after_preview_remains_an_operation_failure() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let parent = tempfile::tempdir().unwrap();
+    let ancestor = parent.path().join("ancestor");
+    let destination = ancestor.join("demo");
+    std::fs::create_dir(&ancestor).unwrap();
+    let planned = plan_init(&request(&destination, false)).unwrap();
+
+    let original_permissions = std::fs::metadata(&ancestor).unwrap().permissions();
+    std::fs::set_permissions(&ancestor, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let envelope = apply_init(&planned, Some(planned.plan_id()));
+    std::fs::set_permissions(&ancestor, original_permissions).unwrap();
+
+    assert_eq!(envelope.status(), ApplyStatus::Failed);
+    assert_eq!(envelope.exit_code(), 2);
+    assert_eq!(
+        envelope.diagnostics()[0].code,
+        InitDiagnosticCode::OperationFailed
+    );
+    assert!(envelope
+        .results()
+        .iter()
+        .all(|result| result.status() == EffectResultStatus::NotAttempted));
+    assert!(!destination.exists());
+}
+
 #[test]
 fn edited_missing_malformed_and_duplicated_owned_sections_conflict_without_lock_write() {
     for mutation in ["edited", "missing", "malformed", "duplicated"] {
