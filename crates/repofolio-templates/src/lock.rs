@@ -231,7 +231,7 @@ fn parse_ecosystems(item: Option<&Item>) -> Result<HashMap<String, EcosystemReco
                 let table = item
                     .as_inline_table()
                     .ok_or_else(|| invalid("seed must be an inline table."))?;
-                Some(Seed {
+                let seed = Seed {
                     name: table
                         .get("name")
                         .and_then(|v| v.as_str())
@@ -242,7 +242,15 @@ fn parse_ecosystems(item: Option<&Item>) -> Result<HashMap<String, EcosystemReco
                         .and_then(|v| v.as_str())
                         .ok_or_else(|| invalid("seed kind must be a string."))?
                         .into(),
-                })
+                };
+                if name == "rust" {
+                    crate::rust_name::validate_crate_name(&seed.name)
+                        .map_err(|_| invalid("seed name must be a valid Rust crate name."))?;
+                    if !matches!(seed.kind.as_str(), "bin" | "lib") {
+                        return Err(invalid("seed kind must be bin or lib."));
+                    }
+                }
+                Some(seed)
             }
         };
         out.insert(
@@ -376,7 +384,7 @@ mod tests {
     use super::*;
     #[test]
     fn additive_merge_preserves_unknown_material_and_noop_bytes() {
-        let input = b"schema_version = 1\n# keep me\n[custom]\nvalue = 7\n";
+        let input = b"schema_version = 1\n# keep me\n[custom]\nvalue = 7\n[ecosystems.future]\nsource = 'plugin'\nrevision = 9\nseed = { name = 'UPPER', kind = 'plugin' }\n";
         let lock = LockFile::parse(Some(input)).unwrap();
         assert!(lock.finish().is_none());
         let mut lock = LockFile::parse(Some(input)).unwrap();
@@ -384,6 +392,7 @@ mod tests {
         let output = lock.finish().unwrap();
         assert!(output.contains("# keep me"));
         assert!(output.contains("[custom]"));
+        assert!(output.contains("seed = { name = 'UPPER', kind = 'plugin' }"));
         assert!(output.contains("[ecosystems.repofolio]"));
     }
     #[test]
@@ -398,5 +407,91 @@ mod tests {
         assert!(lock
             .record_section(".gitignore", "folio:rust", "rust", b"x", "native")
             .is_err());
+    }
+
+    #[test]
+    fn round_trip_pins_ecosystem_seed_file_and_section_fields() {
+        let mut lock = LockFile::parse(None).unwrap();
+        lock.register("repofolio", None).unwrap();
+        lock.register(
+            "rust",
+            Some(&Seed {
+                name: "demo".into(),
+                kind: "bin".into(),
+            }),
+        )
+        .unwrap();
+        lock.record_file("README.md", "repofolio", b"# demo\n")
+            .unwrap();
+        lock.record_section(
+            ".gitignore",
+            "folio:rust",
+            "rust",
+            b"# BEGIN folio:rust\n/target/\n# END folio:rust\n",
+            "lf",
+        )
+        .unwrap();
+        let bytes = lock.finish().unwrap();
+        let reparsed = LockFile::parse(Some(bytes.as_bytes())).unwrap();
+        assert_eq!(reparsed.ecosystem("rust").unwrap().revision, 1);
+        assert_eq!(
+            reparsed
+                .ecosystem("rust")
+                .unwrap()
+                .seed
+                .as_ref()
+                .unwrap()
+                .name,
+            "demo"
+        );
+        assert_eq!(
+            reparsed.file("README.md").unwrap().generated_sha256,
+            "bc70e26f40b8816eb177813dda1f5f529a27a4641d45aa19cae2348a8c6a5fe9"
+        );
+        assert_eq!(
+            reparsed
+                .section(".gitignore", "folio:rust")
+                .unwrap()
+                .newline,
+            "lf"
+        );
+    }
+
+    #[test]
+    fn rejects_every_malformed_known_lock_field_and_duplicate_record() {
+        let invalid = [
+            "schema_version = '1'\n",
+            "schema_version = 1\necosystems = []\n",
+            "schema_version = 1\n[ecosystems.rust]\nsource=1\nrevision=1\n",
+            "schema_version = 1\n[ecosystems.rust]\nsource='builtin'\nrevision='1'\n",
+            "schema_version = 1\n[ecosystems.rust]\nsource='builtin'\nrevision=1\n[ecosystems.rust.seed]\nname='demo'\nkind='bin'\n",
+            "schema_version = 1\n[ecosystems.rust]\nsource='builtin'\nrevision=1\nseed={name='Bad',kind='bin'}\n",
+            "schema_version = 1\n[ecosystems.rust]\nsource='builtin'\nrevision=1\nseed={name='demo',kind='other'}\n",
+            "schema_version = 1\n[files.'.']\necosystem='rust'\ngenerated_sha256='0000000000000000000000000000000000000000000000000000000000000000'\n",
+            "schema_version = 1\n[files.'../x']\necosystem='rust'\ngenerated_sha256='0000000000000000000000000000000000000000000000000000000000000000'\n",
+            "schema_version = 1\n[files.x]\necosystem=1\ngenerated_sha256='0000000000000000000000000000000000000000000000000000000000000000'\n",
+            "schema_version = 1\n[sections.'.gitignore'.'folio:rust']\necosystem='rust'\ngenerated_sha256='0000000000000000000000000000000000000000000000000000000000000000'\nnewline='native'\n",
+            "schema_version = 1\n[files.x]\necosystem='rust'\ngenerated_sha256='0000000000000000000000000000000000000000000000000000000000000000'\n[files.x]\necosystem='rust'\ngenerated_sha256='0000000000000000000000000000000000000000000000000000000000000000'\n",
+        ];
+        for text in invalid {
+            assert!(
+                LockFile::parse(Some(text.as_bytes())).is_err(),
+                "accepted malformed lock:\n{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn requested_builtin_rejects_changed_source_or_revision() {
+        for field in [
+            "source='remote'\nrevision=1",
+            "source='builtin'\nrevision=2",
+        ] {
+            let text = format!("schema_version = 1\n[ecosystems.rust]\n{field}\n");
+            let mut lock = LockFile::parse(Some(text.as_bytes())).unwrap();
+            let failure = lock.register("rust", None).unwrap_err();
+            assert_eq!(failure.exit_code, 1);
+            assert_eq!(failure.diagnostics[0].code, InitDiagnosticCode::Conflict);
+        }
     }
 }

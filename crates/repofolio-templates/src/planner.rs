@@ -294,14 +294,28 @@ fn plan_rust(
         }
         let cargo_lock = builder.capture("Cargo.lock")?;
         preserve_existing(builder, lock, "Cargo.toml", cargo.clone())?;
-        if cargo_lock.kind() == "directory" {
-            return Err(conflict(
-                "Cargo.lock",
-                "Cargo.lock must be a regular file or absent.",
-            ));
-        }
-        if cargo_lock.kind() == "file" {
+        if let Some(seed) = existing_record
+            .as_ref()
+            .and_then(|record| record.seed.as_ref())
+        {
+            if cargo_lock.kind() != "file" {
+                return Err(conflict(
+                    "Cargo.lock",
+                    "The recorded Rust seed is missing its Cargo.lock.",
+                ));
+            }
             preserve_existing(builder, lock, "Cargo.lock", cargo_lock)?;
+            validate_recorded_seed(builder, lock, seed)?;
+        } else {
+            if cargo_lock.kind() == "directory" {
+                return Err(conflict(
+                    "Cargo.lock",
+                    "Cargo.lock must be a regular file or absent.",
+                ));
+            }
+            if cargo_lock.kind() == "file" {
+                preserve_existing(builder, lock, "Cargo.lock", cargo_lock)?;
+            }
         }
         lock.register(
             "rust",
@@ -403,6 +417,48 @@ fn plan_rust(
         lock.register("rust", Some(&seed))?;
     }
     plan_formatter(root, builder, lock)?;
+    Ok(())
+}
+
+fn validate_recorded_seed(
+    builder: &mut InitPlanBuilder,
+    lock: &LockFile,
+    seed: &Seed,
+) -> Result<(), InitFailure> {
+    let kind = match seed.kind.as_str() {
+        "bin" => "main.rs",
+        "lib" => "lib.rs",
+        _ => {
+            return Err(invalid(
+                ".folio.lock",
+                "The recorded Rust seed kind is invalid.",
+            ))
+        }
+    };
+    crate::rust_name::validate_crate_name(&seed.name)
+        .map_err(|_| invalid(".folio.lock", "The recorded Rust seed name is invalid."))?;
+    for path in [
+        format!("crates/{}", seed.name),
+        format!("crates/{}/src", seed.name),
+    ] {
+        let observed = builder.capture(&path)?;
+        if observed.kind() != "directory" {
+            return Err(conflict(
+                &path,
+                "The recorded Rust seed directory is missing.",
+            ));
+        }
+    }
+    for path in [
+        format!("crates/{}/Cargo.toml", seed.name),
+        format!("crates/{}/src/{kind}", seed.name),
+    ] {
+        let observed = builder.capture(&path)?;
+        if observed.kind() != "file" {
+            return Err(conflict(&path, "The recorded Rust seed file is missing."));
+        }
+        preserve_existing(builder, lock, &path, observed)?;
+    }
     Ok(())
 }
 

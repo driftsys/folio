@@ -1,4 +1,9 @@
-use std::{collections::HashSet, fs::OpenOptions, io::Write, path::Path};
+use std::{
+    collections::HashSet,
+    fs::OpenOptions,
+    io::Write,
+    path::{Component, Path},
+};
 
 use sha2::{Digest, Sha256};
 
@@ -9,7 +14,7 @@ use crate::{
         FileState, InitDiagnostic, InitDiagnosticCode, InitFailure, InitOptions, InitPlan,
         InitSeverity, InputObservation, PlannedInit, PreservationReason, PreservedPath,
     },
-    observe::observe,
+    observe::{observe, observe_result},
     path::{canonical_destination, relative_path, CanonicalRoot, RelativePath},
 };
 
@@ -150,6 +155,12 @@ trait ApplyHook {
     fn after_write(&mut self, _effect: &Effect, _path: &Path) -> std::io::Result<()> {
         Ok(())
     }
+    fn before_replace_rename(&mut self, _temp: &Path, _destination: &Path) -> std::io::Result<()> {
+        Ok(())
+    }
+    fn cleanup_temp(&mut self, temp: &Path) -> std::io::Result<()> {
+        cleanup_owned_temp(temp)
+    }
 }
 struct NoopHook;
 impl ApplyHook for NoopHook {}
@@ -191,7 +202,14 @@ fn apply_init_with_hook(
     }
     let root = match canonical_destination(Path::new(&planned.plan.root)) {
         Ok(root) => root,
-        Err(failure) => return from_failure(planned, failure),
+        Err(_) => {
+            return rejected(
+                planned,
+                InitDiagnosticCode::PlanChanged,
+                Some(".".into()),
+                "The destination root changed after planning.",
+            )
+        }
     };
 
     for input in &planned.plan.inputs {
@@ -233,8 +251,7 @@ fn apply_init_with_hook(
             let observed = observed.or_else(|| {
                 relative_path(Path::new(&effect.path))
                     .ok()
-                    .and_then(|path| observe(&root, &path).ok())
-                    .map(|value| value.state())
+                    .and_then(|path| observe_result(&root, &path).ok())
             });
             if let Some(path) = leftover {
                 temporary_paths.push(path);
@@ -322,7 +339,8 @@ fn apply_effect(
     match effect.operation {
         EffectOperation::Mkdir => {
             std::fs::create_dir(&full).map_err(|e| operation_error(e, None))?;
-            set_mode(&full, effect.after.unix_mode).map_err(|e| operation_error(e, None))?;
+            set_permissions(&full, effect.after.unix_mode, effect.after.readonly)
+                .map_err(|e| operation_error(e, None))?;
         }
         EffectOperation::Create => {
             let content = effect.content.as_deref().ok_or_else(|| {
@@ -336,7 +354,8 @@ fn apply_effect(
             file.write_all(content.as_bytes())
                 .and_then(|_| file.sync_all())
                 .map_err(|e| operation_error(e, None))?;
-            set_mode(&full, effect.after.unix_mode).map_err(|e| operation_error(e, None))?;
+            set_permissions(&full, effect.after.unix_mode, effect.after.readonly)
+                .map_err(|e| operation_error(e, None))?;
         }
         EffectOperation::Replace => {
             let content = effect.content.as_deref().ok_or_else(|| {
@@ -357,11 +376,18 @@ fn apply_effect(
                 created = true;
                 file.write_all(content.as_bytes())?;
                 file.sync_all()?;
-                set_mode(&temp, effect.after.unix_mode)?;
-                std::fs::rename(&temp, &full)
+                drop(file);
+                set_permissions(&temp, effect.after.unix_mode, effect.after.readonly)?;
+                hook.before_replace_rename(&temp, &full)?;
+                let original_readonly = make_replaceable(&full)?;
+                if let Err(error) = std::fs::rename(&temp, &full) {
+                    restore_replace_permissions(&full, original_readonly);
+                    return Err(error);
+                }
+                Ok(())
             })();
             if let Err(error) = result {
-                let leftover = if created && temp.exists() && std::fs::remove_file(&temp).is_err() {
+                let leftover = if created && temp.exists() && hook.cleanup_temp(&temp).is_err() {
                     Some(temp_relative)
                 } else {
                     None
@@ -388,8 +414,13 @@ fn validate_plan(plan: &InitPlan) -> Result<(), InitFailure> {
     if plan.schema_version != 1 || plan.command != "init" {
         return Err(invalid(None, "Unsupported or malformed init plan."));
     }
-    let canonical = canonical_destination(Path::new(&plan.root))?;
-    if canonical.display != plan.root {
+    let root = Path::new(&plan.root);
+    if !root.is_absolute()
+        || root.to_str() != Some(plan.root.as_str())
+        || root
+            .components()
+            .any(|component| matches!(component, Component::CurDir | Component::ParentDir))
+    {
         return Err(invalid(None, "Plan root is not canonical."));
     }
     let mut inputs = HashSet::new();
@@ -454,12 +485,14 @@ fn validate_plan(plan: &InitPlan) -> Result<(), InitFailure> {
                 if effect.before.kind == "missing"
                     && effect.after.kind == "directory"
                     && effect.content.is_none()
-                    && effect.after.unix_mode == new_dir_mode() => {}
+                    && effect.after.unix_mode == new_dir_mode()
+                    && effect.after.readonly == Some(false) => {}
             EffectOperation::Create
                 if effect.before.kind == "missing"
                     && effect.after.kind == "file"
                     && effect.content.is_some()
-                    && effect.after.unix_mode == new_file_mode() =>
+                    && effect.after.unix_mode == new_file_mode()
+                    && effect.after.readonly == Some(false) =>
             {
                 validate_content(effect)?
             }
@@ -467,7 +500,8 @@ fn validate_plan(plan: &InitPlan) -> Result<(), InitFailure> {
                 if effect.before.kind == "file"
                     && effect.after.kind == "file"
                     && effect.content.is_some()
-                    && effect.after.unix_mode == effect.before.unix_mode =>
+                    && effect.after.unix_mode == effect.before.unix_mode
+                    && effect.after.readonly == effect.before.readonly =>
             {
                 validate_content(effect)?
             }
@@ -587,7 +621,7 @@ fn content_state(content: &str, unix_mode: Option<u32>, readonly: Option<bool>) 
 }
 
 #[cfg(unix)]
-fn set_mode(path: &Path, mode: Option<u32>) -> std::io::Result<()> {
+fn set_permissions(path: &Path, mode: Option<u32>, _readonly: Option<bool>) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     if let Some(mode) = mode {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))?;
@@ -595,10 +629,48 @@ fn set_mode(path: &Path, mode: Option<u32>) -> std::io::Result<()> {
     Ok(())
 }
 #[cfg(windows)]
-fn set_mode(path: &Path, _mode: Option<u32>) -> std::io::Result<()> {
+fn set_permissions(path: &Path, _mode: Option<u32>, readonly: Option<bool>) -> std::io::Result<()> {
     let mut p = std::fs::metadata(path)?.permissions();
-    p.set_readonly(false);
+    p.set_readonly(readonly.unwrap_or(false));
     std::fs::set_permissions(path, p)
+}
+
+#[cfg(unix)]
+fn make_replaceable(_path: &Path) -> std::io::Result<Option<bool>> {
+    Ok(None)
+}
+#[cfg(windows)]
+fn make_replaceable(path: &Path) -> std::io::Result<Option<bool>> {
+    let mut permissions = std::fs::metadata(path)?.permissions();
+    let readonly = permissions.readonly();
+    if readonly {
+        permissions.set_readonly(false);
+        std::fs::set_permissions(path, permissions)?;
+    }
+    Ok(Some(readonly))
+}
+#[cfg(unix)]
+fn restore_replace_permissions(_path: &Path, _readonly: Option<bool>) {}
+#[cfg(windows)]
+fn restore_replace_permissions(path: &Path, readonly: Option<bool>) {
+    if let Ok(metadata) = std::fs::metadata(path) {
+        let mut permissions = metadata.permissions();
+        permissions.set_readonly(readonly.unwrap_or(false));
+        let _ = std::fs::set_permissions(path, permissions);
+    }
+}
+#[cfg(unix)]
+fn cleanup_owned_temp(path: &Path) -> std::io::Result<()> {
+    std::fs::remove_file(path)
+}
+#[cfg(windows)]
+fn cleanup_owned_temp(path: &Path) -> std::io::Result<()> {
+    let mut permissions = std::fs::metadata(path)?.permissions();
+    if permissions.readonly() {
+        permissions.set_readonly(false);
+        std::fs::set_permissions(path, permissions)?;
+    }
+    std::fs::remove_file(path)
 }
 fn relative_temp(root: &CanonicalRoot, path: &Path) -> String {
     path.strip_prefix(&root.path)
@@ -703,6 +775,40 @@ mod tests {
                 )
                 .unwrap();
         }
+        builder.seal().unwrap()
+    }
+
+    fn replacement_plan(root_path: &Path) -> PlannedInit {
+        std::fs::write(root_path.join("README.md"), "old\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(
+                root_path.join("README.md"),
+                std::fs::Permissions::from_mode(0o600),
+            )
+            .unwrap();
+        }
+        let root = canonical_destination(root_path).unwrap();
+        let mut builder = InitPlanBuilder::new(
+            root,
+            InitOptions {
+                ecosystem: None,
+                name: Some("io.example.demo".into()),
+                project_version: Some("0.1.0".into()),
+                crate_name: None,
+                crate_kind: None,
+            },
+        );
+        builder.capture(".").unwrap();
+        let before = builder.capture("README.md").unwrap().state();
+        builder
+            .write(
+                relative_path(Path::new("README.md")).unwrap(),
+                before,
+                "new\n".into(),
+            )
+            .unwrap();
         builder.seal().unwrap()
     }
 
@@ -819,6 +925,7 @@ mod tests {
         rejected!(|plan: &mut InitPlan| plan.effects[0].content = None);
         rejected!(|plan: &mut InitPlan| plan.effects[0].after.sha256 = Some("0".repeat(64)));
         rejected!(|plan: &mut InitPlan| plan.effects[0].after.bytes = Some(99));
+        rejected!(|plan: &mut InitPlan| plan.effects[0].after.readonly = Some(true));
         #[cfg(unix)]
         rejected!(|plan: &mut InitPlan| plan.effects[0].after.unix_mode = Some(0o600));
         rejected!(|plan: &mut InitPlan| {
@@ -891,5 +998,241 @@ mod tests {
             InitDiagnosticCode::VerificationFailed
         );
         assert_eq!(envelope.results()[0].status(), EffectResultStatus::Failed);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn replacement_retains_original_mode_and_verifies_bytes() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        let planned = replacement_plan(temp.path());
+        let envelope = apply_init(&planned, None);
+        assert_eq!(envelope.status(), ApplyStatus::Applied);
+        assert_eq!(
+            std::fs::read_to_string(temp.path().join("README.md")).unwrap(),
+            "new\n"
+        );
+        assert_eq!(
+            std::fs::metadata(temp.path().join("README.md"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o7777,
+            0o600
+        );
+        assert!(envelope.temporary_paths().is_empty());
+    }
+
+    struct IntroduceCreateRace;
+    impl ApplyHook for IntroduceCreateRace {
+        fn before_effect(&mut self, effect: &Effect, root: &CanonicalRoot) -> std::io::Result<()> {
+            if effect.index == 0 {
+                std::fs::write(root.path.join(&effect.path), "external\n")?;
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn exclusive_create_race_fails_without_overwriting_external_bytes() {
+        let temp = tempfile::tempdir().unwrap();
+        let planned = multi_file_plan(temp.path());
+        let envelope = apply_init_with_hook(&planned, None, &mut IntroduceCreateRace);
+        assert_eq!(envelope.status(), ApplyStatus::Failed);
+        assert_eq!(envelope.results()[0].status(), EffectResultStatus::Failed);
+        assert_eq!(
+            std::fs::read_to_string(temp.path().join("A")).unwrap(),
+            "external\n"
+        );
+    }
+
+    #[cfg(unix)]
+    struct IntroduceSymlink;
+    #[cfg(unix)]
+    impl ApplyHook for IntroduceSymlink {
+        fn before_effect(&mut self, effect: &Effect, root: &CanonicalRoot) -> std::io::Result<()> {
+            std::os::unix::fs::symlink("target", root.path.join(&effect.path))
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn readable_symlink_race_reports_concrete_observed_kind() {
+        let temp = tempfile::tempdir().unwrap();
+        let planned = multi_file_plan(temp.path());
+        let envelope = apply_init_with_hook(&planned, None, &mut IntroduceSymlink);
+        assert_eq!(
+            envelope.results()[0].observed.as_ref().unwrap().kind,
+            "symlink"
+        );
+    }
+
+    #[cfg(unix)]
+    struct IntroduceSocket {
+        listener: Option<std::os::unix::net::UnixListener>,
+    }
+    #[cfg(unix)]
+    impl ApplyHook for IntroduceSocket {
+        fn before_effect(&mut self, effect: &Effect, root: &CanonicalRoot) -> std::io::Result<()> {
+            self.listener = Some(std::os::unix::net::UnixListener::bind(
+                root.path.join(&effect.path),
+            )?);
+            Ok(())
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn readable_special_file_race_reports_other_observed_kind() {
+        let temp = tempfile::tempdir().unwrap();
+        let planned = multi_file_plan(temp.path());
+        let envelope =
+            apply_init_with_hook(&planned, None, &mut IntroduceSocket { listener: None });
+        assert_eq!(
+            envelope.results()[0].observed.as_ref().unwrap().kind,
+            "other"
+        );
+    }
+
+    #[cfg(unix)]
+    struct DivergePermission;
+    #[cfg(unix)]
+    impl ApplyHook for DivergePermission {
+        fn after_write(&mut self, effect: &Effect, path: &Path) -> std::io::Result<()> {
+            if effect.index == 0 {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+            }
+            Ok(())
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn post_write_permission_divergence_is_verification_failure() {
+        let temp = tempfile::tempdir().unwrap();
+        let planned = multi_file_plan(temp.path());
+        let envelope = apply_init_with_hook(&planned, None, &mut DivergePermission);
+        assert_eq!(
+            envelope.diagnostics()[0].code,
+            InitDiagnosticCode::VerificationFailed
+        );
+        assert_eq!(envelope.results()[0].status(), EffectResultStatus::Failed);
+    }
+
+    struct FailReplaceAndCleanup;
+    impl ApplyHook for FailReplaceAndCleanup {
+        fn before_replace_rename(
+            &mut self,
+            _temp: &Path,
+            _destination: &Path,
+        ) -> std::io::Result<()> {
+            Err(std::io::Error::other("injected rename failure"))
+        }
+        fn cleanup_temp(&mut self, _temp: &Path) -> std::io::Result<()> {
+            Err(std::io::Error::other("injected cleanup failure"))
+        }
+    }
+
+    #[test]
+    fn replacement_cleanup_failure_reports_leftover_temp_and_preserves_old_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let planned = replacement_plan(temp.path());
+        let envelope = apply_init_with_hook(&planned, None, &mut FailReplaceAndCleanup);
+        assert_eq!(envelope.status(), ApplyStatus::Failed);
+        assert_eq!(
+            std::fs::read_to_string(temp.path().join("README.md")).unwrap(),
+            "old\n"
+        );
+        assert_eq!(envelope.temporary_paths().len(), 1);
+        assert!(temp
+            .path()
+            .join(envelope.temporary_paths()[0].as_str())
+            .exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn read_only_replacement_retains_windows_permission_state() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("README.md");
+        std::fs::write(&path, "old\n").unwrap();
+        let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&path, permissions).unwrap();
+        let root = canonical_destination(temp.path()).unwrap();
+        let mut builder = InitPlanBuilder::new(
+            root,
+            InitOptions {
+                ecosystem: None,
+                name: Some("io.example.demo".into()),
+                project_version: Some("0.1.0".into()),
+                crate_name: None,
+                crate_kind: None,
+            },
+        );
+        builder.capture(".").unwrap();
+        let before = builder.capture("README.md").unwrap().state();
+        builder
+            .write(
+                relative_path(Path::new("README.md")).unwrap(),
+                before,
+                "new\n".into(),
+            )
+            .unwrap();
+        let planned = builder.seal().unwrap();
+        let envelope = apply_init(&planned, None);
+        assert_eq!(envelope.status(), ApplyStatus::Applied);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new\n");
+        assert!(std::fs::metadata(path).unwrap().permissions().readonly());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn failed_read_only_replacement_cleans_its_owned_temporary() {
+        struct FailRename;
+        impl ApplyHook for FailRename {
+            fn before_replace_rename(
+                &mut self,
+                _temp: &Path,
+                _destination: &Path,
+            ) -> std::io::Result<()> {
+                Err(std::io::Error::other("injected rename failure"))
+            }
+        }
+
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("README.md");
+        std::fs::write(&path, "old\n").unwrap();
+        let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&path, permissions).unwrap();
+        let root = canonical_destination(temp.path()).unwrap();
+        let mut builder = InitPlanBuilder::new(
+            root,
+            InitOptions {
+                ecosystem: None,
+                name: Some("io.example.demo".into()),
+                project_version: Some("0.1.0".into()),
+                crate_name: None,
+                crate_kind: None,
+            },
+        );
+        builder.capture(".").unwrap();
+        let before = builder.capture("README.md").unwrap().state();
+        builder
+            .write(
+                relative_path(Path::new("README.md")).unwrap(),
+                before,
+                "new\n".into(),
+            )
+            .unwrap();
+        let planned = builder.seal().unwrap();
+        let envelope = apply_init_with_hook(&planned, None, &mut FailRename);
+
+        assert_eq!(envelope.status(), ApplyStatus::Failed);
+        assert!(envelope.temporary_paths().is_empty());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "old\n");
+        assert!(std::fs::metadata(path).unwrap().permissions().readonly());
     }
 }

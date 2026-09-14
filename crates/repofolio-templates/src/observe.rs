@@ -1,5 +1,5 @@
 use crate::{
-    model::InputObservation,
+    model::{FileState, InputObservation},
     path::{CanonicalRoot, RelativePath},
     InitDiagnosticCode, InitFailure,
 };
@@ -92,6 +92,47 @@ pub(crate) fn observe(
     })
 }
 
+pub(crate) fn observe_result(
+    root: &CanonicalRoot,
+    path: &RelativePath,
+) -> Result<FileState, InitFailure> {
+    match observe(root, path) {
+        Ok(observation) => Ok(observation.state()),
+        Err(failure) => {
+            let mut current = root.path.clone();
+            if path.0 != "." {
+                for component in path.0.split('/') {
+                    current.push(component);
+                    match std::fs::symlink_metadata(&current) {
+                        Ok(metadata) if metadata.file_type().is_symlink() => {
+                            return Ok(non_regular_state("symlink", &metadata));
+                        }
+                        Ok(_) => {}
+                        Err(_) => return Err(failure),
+                    }
+                }
+            }
+            match std::fs::symlink_metadata(&current) {
+                Ok(metadata) if !metadata.is_file() && !metadata.is_dir() => {
+                    Ok(non_regular_state("other", &metadata))
+                }
+                _ => Err(failure),
+            }
+        }
+    }
+}
+
+fn non_regular_state(kind: &str, metadata: &std::fs::Metadata) -> FileState {
+    let (unix_mode, readonly) = permission_fields(metadata);
+    FileState {
+        kind: kind.into(),
+        sha256: None,
+        bytes: None,
+        unix_mode,
+        readonly: Some(readonly),
+    }
+}
+
 #[cfg(unix)]
 fn permission_fields(metadata: &std::fs::Metadata) -> (Option<u32>, bool) {
     use std::os::unix::fs::PermissionsExt;
@@ -133,10 +174,15 @@ mod tests {
             observe_for_test(temp.path(), "missing").unwrap().kind(),
             "missing"
         );
-        assert_eq!(
-            observe_for_test(temp.path(), ".").unwrap().kind(),
-            "directory"
-        );
+        let missing = observe_for_test(temp.path(), "missing").unwrap();
+        assert_eq!(missing.sha256(), None);
+        assert_eq!(missing.bytes(), None);
+        assert_eq!(missing.unix_mode(), None);
+        assert_eq!(missing.readonly(), None);
+        let directory = observe_for_test(temp.path(), ".").unwrap();
+        assert_eq!(directory.kind(), "directory");
+        assert_eq!(directory.sha256(), None);
+        assert_eq!(directory.bytes(), None);
         std::fs::write(temp.path().join("README.md"), b"# demo\n").unwrap();
         let observed = observe_for_test(temp.path(), "README.md").unwrap();
         assert_eq!(
@@ -144,6 +190,19 @@ mod tests {
             Some("bc70e26f40b8816eb177813dda1f5f529a27a4641d45aa19cae2348a8c6a5fe9")
         );
         assert_eq!(observed.bytes(), Some(7));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reports_exact_unix_mode_and_read_only_state() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("mode.txt");
+        std::fs::write(&path, "x").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o440)).unwrap();
+        let observed = observe_for_test(temp.path(), "mode.txt").unwrap();
+        assert_eq!(observed.unix_mode(), Some(0o440));
+        assert_eq!(observed.readonly(), Some(true));
     }
     #[cfg(unix)]
     #[test]
