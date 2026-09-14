@@ -44,6 +44,7 @@ fn json_stdout(output: &Output) -> Value {
     value
 }
 
+#[cfg(unix)]
 fn normalized_json_snapshot(output: &Output) -> String {
     let value = json_stdout(output);
     let root = value["plan"]["root"].as_str().expect("plan root");
@@ -933,6 +934,43 @@ fn destination_symlink_is_rejected_without_touching_its_target() {
     assert_eq!(json_stdout(&output)["diagnostics"][0]["code"], "FOLIO-202");
     assert_eq!(fs::read(target.join("keep.txt")).unwrap(), b"keep\n");
     assert_eq!(fs::read_dir(&target).unwrap().count(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn trailing_separator_destination_symlinks_are_rejected_without_target_writes() {
+    use std::os::unix::fs::symlink;
+
+    for relative in [false, true] {
+        let parent = tempfile::tempdir().unwrap();
+        let target = parent.path().join("real");
+        let destination = parent.path().join("alias");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("keep.txt"), "keep\n").unwrap();
+        symlink(&target, &destination).unwrap();
+
+        let argument = if relative {
+            OsStr::new("alias/").to_owned()
+        } else {
+            format!("{}/", destination.display()).into()
+        };
+        let output = folio()
+            .current_dir(parent.path())
+            .args([
+                OsStr::new("init"),
+                argument.as_os_str(),
+                OsStr::new("--name"),
+                OsStr::new("io.example.demo"),
+                OsStr::new("--format=json"),
+            ])
+            .output()
+            .expect("folio runs");
+
+        assert_eq!(output.status.code(), Some(1));
+        assert_eq!(json_stdout(&output)["diagnostics"][0]["code"], "FOLIO-202");
+        assert_eq!(fs::read(target.join("keep.txt")).unwrap(), b"keep\n");
+        assert_eq!(fs::read_dir(&target).unwrap().count(), 1);
+    }
 }
 
 #[test]

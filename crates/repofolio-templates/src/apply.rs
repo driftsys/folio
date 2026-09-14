@@ -155,6 +155,9 @@ trait ApplyHook {
     fn after_write(&mut self, _effect: &Effect, _path: &Path) -> std::io::Result<()> {
         Ok(())
     }
+    fn before_create_open(&mut self, _effect: &Effect, _destination: &Path) -> std::io::Result<()> {
+        Ok(())
+    }
     fn before_replace_rename(&mut self, _temp: &Path, _destination: &Path) -> std::io::Result<()> {
         Ok(())
     }
@@ -361,6 +364,8 @@ fn apply_effect(
             let content = effect.content.as_deref().ok_or_else(|| {
                 operation_error(std::io::Error::other("missing effect content"), None)
             })?;
+            hook.before_create_open(effect, &full)
+                .map_err(|error| operation_error(error, None))?;
             let mut file = OpenOptions::new()
                 .write(true)
                 .create_new(true)
@@ -1086,8 +1091,8 @@ mod tests {
         assert!(envelope.temporary_paths().is_empty());
     }
 
-    struct IntroduceCreateRace;
-    impl ApplyHook for IntroduceCreateRace {
+    struct IntroduceBeforeEffectCreate;
+    impl ApplyHook for IntroduceBeforeEffectCreate {
         fn before_effect(&mut self, effect: &Effect, root: &CanonicalRoot) -> std::io::Result<()> {
             if effect.index == 0 {
                 std::fs::write(root.path.join(&effect.path), "external\n")?;
@@ -1097,16 +1102,48 @@ mod tests {
     }
 
     #[test]
-    fn exclusive_create_race_fails_without_overwriting_external_bytes() {
+    fn destination_recheck_rejects_a_file_introduced_before_the_effect() {
         let temp = tempfile::tempdir().unwrap();
         let planned = multi_file_plan(temp.path());
-        let envelope = apply_init_with_hook(&planned, None, &mut IntroduceCreateRace);
+        let envelope = apply_init_with_hook(&planned, None, &mut IntroduceBeforeEffectCreate);
         assert_eq!(envelope.status(), ApplyStatus::Failed);
         assert_eq!(envelope.results()[0].status(), EffectResultStatus::Failed);
         assert_eq!(
             std::fs::read_to_string(temp.path().join("A")).unwrap(),
             "external\n"
         );
+    }
+
+    struct IntroduceAfterRecheckCreate;
+    impl ApplyHook for IntroduceAfterRecheckCreate {
+        fn before_create_open(
+            &mut self,
+            effect: &Effect,
+            destination: &Path,
+        ) -> std::io::Result<()> {
+            if effect.index == 0 {
+                std::fs::write(destination, "external after recheck\n")?;
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn exclusive_create_rejects_a_race_after_recheck_without_overwriting() {
+        let temp = tempfile::tempdir().unwrap();
+        let planned = multi_file_plan(temp.path());
+        let envelope = apply_init_with_hook(&planned, None, &mut IntroduceAfterRecheckCreate);
+
+        assert_eq!(envelope.status(), ApplyStatus::Failed);
+        assert_eq!(envelope.results()[0].status(), EffectResultStatus::Failed);
+        assert!(envelope.results()[1..]
+            .iter()
+            .all(|result| result.status() == EffectResultStatus::NotAttempted));
+        assert_eq!(
+            std::fs::read_to_string(temp.path().join("A")).unwrap(),
+            "external after recheck\n"
+        );
+        assert!(!temp.path().join(".folio.lock").exists());
     }
 
     #[cfg(unix)]

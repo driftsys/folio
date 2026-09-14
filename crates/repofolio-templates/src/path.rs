@@ -19,7 +19,11 @@ pub(crate) fn canonical_destination(path: &Path) -> Result<CanonicalRoot, InitFa
             .map_err(|e| io_failure(None, e))?
             .join(path)
     };
-    match std::fs::symlink_metadata(&absolute) {
+    let destination_entry = absolute
+        .file_name()
+        .and_then(|leaf| absolute.parent().map(|parent| parent.join(leaf)))
+        .unwrap_or_else(|| absolute.clone());
+    match std::fs::symlink_metadata(&destination_entry) {
         Ok(metadata) => {
             if metadata.file_type().is_symlink() {
                 return Err(InitFailure::new(
@@ -35,7 +39,8 @@ pub(crate) fn canonical_destination(path: &Path) -> Result<CanonicalRoot, InitFa
                     "Destination must be a directory or absent.",
                 ));
             }
-            let result = std::fs::canonicalize(&absolute).map_err(|e| io_failure(None, e))?;
+            let result =
+                std::fs::canonicalize(&destination_entry).map_err(|e| io_failure(None, e))?;
             let display = result
                 .to_str()
                 .ok_or_else(|| {
@@ -54,14 +59,14 @@ pub(crate) fn canonical_destination(path: &Path) -> Result<CanonicalRoot, InitFa
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(io_failure(None, error)),
     }
-    let leaf = absolute.file_name().ok_or_else(|| {
+    let leaf = destination_entry.file_name().ok_or_else(|| {
         InitFailure::new(
             InitDiagnosticCode::InvalidInput,
             None,
             "Destination must name a path.",
         )
     })?;
-    let parent = absolute.parent().ok_or_else(|| {
+    let parent = destination_entry.parent().ok_or_else(|| {
         InitFailure::new(
             InitDiagnosticCode::InvalidInput,
             None,
@@ -171,5 +176,31 @@ mod tests {
         let link = temp.path().join("link");
         symlink(&real, &link).unwrap();
         assert!(canonical_destination(&link).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_destination_symlink_with_trailing_separator_but_allows_ancestor_symlink() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let real = temp.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        let link = temp.path().join("link");
+        symlink(&real, &link).unwrap();
+
+        let absolute_with_separator = PathBuf::from(format!("{}/", link.display()));
+        assert!(canonical_destination(&absolute_with_separator).is_err());
+
+        let ancestor_target = temp.path().join("ancestor-target");
+        let nested = ancestor_target.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        let ancestor_link = temp.path().join("ancestor-link");
+        symlink(&ancestor_target, &ancestor_link).unwrap();
+        let through_ancestor = ancestor_link.join("nested");
+        assert_eq!(
+            canonical_destination(&through_ancestor).unwrap().path,
+            std::fs::canonicalize(nested).unwrap()
+        );
     }
 }

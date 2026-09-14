@@ -184,7 +184,10 @@ fn unknown_lock_material_survives_additive_rust_registration() {
     assert_eq!(apply_init(&core, None).status(), ApplyStatus::Applied);
     let lock_path = temp.path().join(".folio.lock");
     let mut lock = std::fs::read_to_string(&lock_path).unwrap();
-    lock.push_str("\n# retained comment\n[custom]\nanswer = 42\n");
+    lock.push_str(
+        "\n# retained comment\n[custom]\nanswer = 42\n\
+         [files.'.gitignore'.extension]\n# retained file-record comment\nanswer = 7\n",
+    );
     std::fs::write(&lock_path, lock).unwrap();
     let rust = plan_init(&request(temp.path(), true)).unwrap();
     assert_eq!(apply_init(&rust, None).status(), ApplyStatus::Applied);
@@ -192,6 +195,12 @@ fn unknown_lock_material_survives_additive_rust_registration() {
     assert!(merged.contains("# retained comment"));
     assert!(merged.contains("[custom]"));
     assert!(merged.contains("answer = 42"));
+    assert!(
+        merged.contains("[files.\".gitignore\".extension]"),
+        "merged lock:\n{merged}"
+    );
+    assert!(merged.contains("# retained file-record comment"));
+    assert!(merged.contains("answer = 7"));
 }
 
 #[test]
@@ -467,6 +476,18 @@ fn changed_seed_request_and_missing_root_manifest_conflict() {
         plan_init(&request).unwrap_err().diagnostics[0].code,
         InitDiagnosticCode::Conflict
     );
+    let without_creation_flags = InitRequest {
+        path: temp.path().to_path_buf(),
+        name: None,
+        project_version: None,
+        ecosystem: Some(EcosystemSelection::Rust),
+        crate_name: None,
+        crate_kind: None,
+    };
+    let failure = plan_init(&without_creation_flags).unwrap_err();
+    assert_eq!(failure.exit_code, 1);
+    assert_eq!(failure.diagnostics[0].code, InitDiagnosticCode::Conflict);
+    assert!(failure.diagnostics[0].message.contains("incomplete"));
 }
 
 #[test]

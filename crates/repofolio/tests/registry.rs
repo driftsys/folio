@@ -51,23 +51,22 @@ fn registry_rejects_an_unrecognized_format_value() {
 
 #[test]
 fn init_diagnostic_codes_match_the_shared_registry_strings() {
-    let envelope_codes = serde_json::to_value([
-        InitDiagnosticCode::InvalidInput,
-        InitDiagnosticCode::Conflict,
-        InitDiagnosticCode::PlanChanged,
-        InitDiagnosticCode::OperationFailed,
-        InitDiagnosticCode::VerificationFailed,
-    ])
-    .expect("init codes serialize");
-    let registry_codes: Vec<serde_json::Value> = repofolio_core::code_registry()
+    let expected = [
+        (InitDiagnosticCode::InvalidInput, "FOLIO-201"),
+        (InitDiagnosticCode::Conflict, "FOLIO-202"),
+        (InitDiagnosticCode::PlanChanged, "FOLIO-203"),
+        (InitDiagnosticCode::OperationFailed, "FOLIO-204"),
+        (InitDiagnosticCode::VerificationFailed, "FOLIO-205"),
+    ];
+    let registry_codes: Vec<String> = repofolio_core::code_registry()
         .into_iter()
         .filter(|entry| entry.code.starts_with("FOLIO-2"))
-        .map(|entry| serde_json::Value::String(entry.code))
+        .map(|entry| entry.code)
         .collect();
 
-    assert_eq!(
-        envelope_codes,
-        serde_json::Value::Array(registry_codes),
-        "init envelope codes and shared registry codes must stay identical"
-    );
+    for ((code, expected), registered) in expected.into_iter().zip(registry_codes) {
+        assert_eq!(code.as_str(), expected);
+        assert_eq!(serde_json::to_value(code).unwrap(), expected);
+        assert_eq!(registered, expected);
+    }
 }

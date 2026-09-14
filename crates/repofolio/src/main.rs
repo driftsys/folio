@@ -1,6 +1,6 @@
 //! folio — reference CLI implementation of the Repofolio standard.
-//! M1 scope: `check` and `registry`. See docs/planning/folio-plan.md
-//! (Phase M1).
+//! M1 scope: `check`, `registry`, and the reviewed core/Rust `init` slice.
+//! See docs/planning/folio-plan.md (Phase M1).
 //!
 //! `check` (M1 check-plan step 9, docs/archive/plans/2026-09-06-m1-check-plan.md)
 //! wires `repofolio_core::check` onto the command line and grades the
@@ -26,8 +26,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 use repofolio_core::{check, Location, Registry, Report, Severity};
 use repofolio_templates::{
     apply_init, plan_init, ApplyEnvelope, CrateKind, EcosystemSelection, EffectOperation,
-    EffectResultStatus, InitDiagnostic, InitDiagnosticCode, InitFailure, InitRequest, InitSeverity,
-    PlannedInit, PreservationReason, PreviewEnvelope,
+    EffectResult, EffectResultStatus, InitDiagnostic, InitDiagnosticCode, InitFailure, InitRequest,
+    InitSeverity, PlannedInit, PreservationReason, PreviewEnvelope,
 };
 
 #[derive(Parser)]
@@ -320,29 +320,57 @@ fn print_init_preview_human(planned: &PlannedInit) {
 }
 
 fn print_init_apply_human(envelope: &ApplyEnvelope) {
-    if let Some(plan_id) = envelope.plan_id() {
-        println!("plan {plan_id}");
-    }
-    for result in envelope.results() {
-        println!("{} {}", result_status_label(result.status()), result.path());
-    }
-    print_init_diagnostics(envelope.diagnostics());
+    print!(
+        "{}",
+        init_apply_human_document(
+            envelope.plan_id(),
+            envelope.results(),
+            envelope.temporary_paths(),
+            envelope.diagnostics(),
+        )
+    );
 }
 
-fn print_init_diagnostics(diagnostics: &[InitDiagnostic]) {
+fn init_apply_human_document(
+    plan_id: Option<&str>,
+    results: &[EffectResult],
+    temporary_paths: &[String],
+    diagnostics: &[InitDiagnostic],
+) -> String {
+    use std::fmt::Write as _;
+
+    let mut output = String::new();
+    if let Some(plan_id) = plan_id {
+        writeln!(output, "plan {plan_id}").expect("writing to a String cannot fail");
+    }
+    for result in results {
+        writeln!(
+            output,
+            "{} {}",
+            result_status_label(result.status()),
+            result.path()
+        )
+        .expect("writing to a String cannot fail");
+    }
+    for path in temporary_paths {
+        writeln!(output, "inspect temporary {path}").expect("writing to a String cannot fail");
+    }
     for diagnostic in diagnostics {
         let path = diagnostic
             .path
             .as_deref()
             .map(|path| format!(" {path}"))
             .unwrap_or_default();
-        println!(
+        writeln!(
+            output,
             "error {}{}: {}",
-            init_code_label(diagnostic.code),
+            diagnostic.code.as_str(),
             path,
             single_line(&diagnostic.message)
-        );
+        )
+        .expect("writing to a String cannot fail");
     }
+    output
 }
 
 fn preservation_label(reason: PreservationReason) -> &'static str {
@@ -366,16 +394,6 @@ fn result_status_label(status: EffectResultStatus) -> &'static str {
         EffectResultStatus::Verified => "verified",
         EffectResultStatus::Failed => "failed",
         EffectResultStatus::NotAttempted => "not_attempted",
-    }
-}
-
-fn init_code_label(code: InitDiagnosticCode) -> &'static str {
-    match code {
-        InitDiagnosticCode::InvalidInput => "FOLIO-201",
-        InitDiagnosticCode::Conflict => "FOLIO-202",
-        InitDiagnosticCode::PlanChanged => "FOLIO-203",
-        InitDiagnosticCode::OperationFailed => "FOLIO-204",
-        InitDiagnosticCode::VerificationFailed => "FOLIO-205",
     }
 }
 
@@ -551,6 +569,17 @@ mod tests {
         assert_eq!(value["temporary_paths"], serde_json::json!([]));
         assert_eq!(value["diagnostics"][0]["code"], "FOLIO-203");
         assert_eq!(value["diagnostics"][0]["severity"], "error");
+    }
+
+    #[test]
+    fn human_apply_rendering_names_leftover_temporary_paths_for_cleanup() {
+        let rendered =
+            init_apply_human_document(Some("plan-id"), &[], &[".folio.tmp-123-4".into()], &[]);
+
+        assert_eq!(
+            rendered,
+            "plan plan-id\ninspect temporary .folio.tmp-123-4\n"
+        );
     }
 
     /// The `warnings_human`/`clean_human` acceptance snapshots only cover

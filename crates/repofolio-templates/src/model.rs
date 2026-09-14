@@ -14,6 +14,19 @@ pub enum InitDiagnosticCode {
     VerificationFailed,
 }
 
+impl InitDiagnosticCode {
+    /// Returns the stable M1 init diagnostic code used by JSON, human output, and the registry.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidInput => "FOLIO-201",
+            Self::Conflict => "FOLIO-202",
+            Self::PlanChanged => "FOLIO-203",
+            Self::OperationFailed => "FOLIO-204",
+            Self::VerificationFailed => "FOLIO-205",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum InitSeverity {

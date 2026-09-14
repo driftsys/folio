@@ -322,6 +322,16 @@ fn plan_rust(
             existing_record.as_ref().and_then(|r| r.seed.as_ref()),
         )?;
     } else {
+        if existing_record
+            .as_ref()
+            .and_then(|record| record.seed.as_ref())
+            .is_some()
+        {
+            return Err(conflict(
+                "Cargo.toml",
+                "A locked Rust seed is incomplete; init will not repair it.",
+            ));
+        }
         let name = request.crate_name.as_deref().ok_or_else(|| {
             invalid(
                 "Cargo.toml",
@@ -339,16 +349,10 @@ fn plan_rust(
             name: name.into(),
             kind: kind_name(kind).into(),
         };
-        if let Some(record) = &existing_record {
-            if record.seed.as_ref() != Some(&seed) {
-                return Err(conflict(
-                    ".folio.lock",
-                    "Requested Rust seed differs from the locked seed.",
-                ));
-            }
+        if existing_record.is_some() {
             return Err(conflict(
-                "Cargo.toml",
-                "A locked Rust seed is incomplete; init will not repair it.",
+                ".folio.lock",
+                "An adopted Rust workspace is missing its root Cargo.toml.",
             ));
         }
         let cargo_lock = builder.capture("Cargo.lock")?;
@@ -602,22 +606,33 @@ fn validate_owned_section(
     }
     let text = std::str::from_utf8(bytes)
         .map_err(|_| conflict(".gitignore", "Owned .gitignore section must be UTF-8."))?;
-    let section = if record.newline == "crlf" {
-        bundle::RUST_GITIGNORE_SECTION.replace('\n', "\r\n")
+    let newline = if record.newline == "crlf" {
+        "\r\n"
     } else {
-        bundle::RUST_GITIGNORE_SECTION.into()
+        "\n"
     };
-    if text.matches("# BEGIN folio:rust").count() != 1
-        || text.matches("# END folio:rust").count() != 1
-        || !text.contains(&section)
-        || hash(section.as_bytes()) != record.generated_sha256
-    {
+    let begins = complete_line_ranges(text, "# BEGIN folio:rust", newline);
+    let ends = complete_line_ranges(text, "# END folio:rust", newline);
+    let valid = begins.len() == 1 && ends.len() == 1 && begins[0].1 <= ends[0].0;
+    let section_matches = valid && hash(&bytes[begins[0].0..ends[0].1]) == record.generated_sha256;
+    if !section_matches {
         return Err(conflict(
             ".gitignore",
             "The owned Rust .gitignore section is missing, malformed, duplicated, or edited.",
         ));
     }
     Ok(())
+}
+
+fn complete_line_ranges(text: &str, marker: &str, newline: &str) -> Vec<(usize, usize)> {
+    text.match_indices(marker)
+        .filter_map(|(start, _)| {
+            let begins_line = start == 0 || text.as_bytes()[start - 1] == b'\n';
+            let after_marker = start + marker.len();
+            let ends_line = text[after_marker..].starts_with(newline);
+            (begins_line && ends_line).then_some((start, after_marker + newline.len()))
+        })
+        .collect()
 }
 
 fn plan_ordinary(
@@ -745,5 +760,35 @@ mod tests {
                 .parse()
                 .unwrap();
         assert_eq!(cargo_version(&doc).as_deref(), Some("2.0.0"));
+    }
+
+    #[test]
+    fn owned_section_requires_complete_marker_lines_and_ignores_outside_mentions() {
+        for (newline, section, digest) in [
+            (
+                "lf",
+                "# BEGIN folio:rust\n/target/\n# END folio:rust\n",
+                "c7e3c39dc8873a805fea7b91d0145ee5af1e3e5a1d37c3c6adda7b57e8a6d62b",
+            ),
+            (
+                "crlf",
+                "# BEGIN folio:rust\r\n/target/\r\n# END folio:rust\r\n",
+                "e8545622512fe1264038bc4ec7ac598f2b5cf612282f2f13629297cb08652414",
+            ),
+        ] {
+            let record = crate::lock::SectionRecord {
+                ecosystem: "rust".into(),
+                generated_sha256: digest.into(),
+                newline: newline.into(),
+            };
+            let outside_mentions = format!(
+                "# This documents # BEGIN folio:rust and # END folio:rust\n{section}\
+                 # Another # BEGIN folio:rust mention after the section\n"
+            );
+            assert!(validate_owned_section(outside_mentions.as_bytes(), &record).is_ok());
+
+            let prefixed_begin = format!("not-a-marker {section}");
+            assert!(validate_owned_section(prefixed_begin.as_bytes(), &record).is_err());
+        }
     }
 }

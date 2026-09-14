@@ -163,7 +163,7 @@ mod tests {
     }
 
     /// Pins each code's severity individually — `code_registry_has_
-    /// exactly_the_five_milestone_codes_in_order` only checks the code
+    /// exactly_the_ten_milestone_codes_in_order` only checks the code
     /// strings, and the pinned-JSON-shape test below only spot-checks
     /// `FOLIO-001`, so neither would catch e.g. `FOLIO-102` (the one
     /// warning-severity code) silently becoming `Error`.

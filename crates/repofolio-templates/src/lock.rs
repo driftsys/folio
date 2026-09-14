@@ -146,14 +146,27 @@ impl LockFile {
             ecosystem: ecosystem.into(),
             generated_sha256: hash.clone(),
         };
-        if self.files.get(path) == Some(&record) {
+        let existing = self.files.get(path).cloned();
+        if existing.as_ref() == Some(&record) {
             return Ok(());
         }
         ensure_table(&mut self.document, "files");
-        let mut table = Table::new();
-        table["ecosystem"] = value(ecosystem);
-        table["generated_sha256"] = value(hash);
-        self.document["files"][path] = Item::Table(table);
+        if let Some(existing) = existing {
+            let table = self.document["files"][path]
+                .as_table_mut()
+                .expect("parsed file record remains a table");
+            if existing.ecosystem != ecosystem {
+                set_string_preserving_decor(table, "ecosystem", ecosystem);
+            }
+            if existing.generated_sha256 != hash {
+                set_string_preserving_decor(table, "generated_sha256", &hash);
+            }
+        } else {
+            let mut table = Table::new();
+            table["ecosystem"] = value(ecosystem);
+            table["generated_sha256"] = value(&hash);
+            self.document["files"][path] = Item::Table(table);
+        }
         self.files.insert(path.into(), record);
         self.changed = true;
         Ok(())
@@ -177,7 +190,9 @@ impl LockFile {
             generated_sha256: hash.clone(),
             newline: newline.into(),
         };
-        if self.sections.get(&(path.into(), id.into())) == Some(&record) {
+        let key = (path.into(), id.into());
+        let existing = self.sections.get(&key).cloned();
+        if existing.as_ref() == Some(&record) {
             return Ok(());
         }
         ensure_table(&mut self.document, "sections");
@@ -187,12 +202,27 @@ impl LockFile {
         {
             self.document["sections"][path] = Item::Table(Table::new());
         }
-        let mut table = Table::new();
-        table["ecosystem"] = value(ecosystem);
-        table["generated_sha256"] = value(hash);
-        table["newline"] = value(newline);
-        self.document["sections"][path][id] = Item::Table(table);
-        self.sections.insert((path.into(), id.into()), record);
+        if let Some(existing) = existing {
+            let table = self.document["sections"][path][id]
+                .as_table_mut()
+                .expect("parsed section record remains a table");
+            if existing.ecosystem != ecosystem {
+                set_string_preserving_decor(table, "ecosystem", ecosystem);
+            }
+            if existing.generated_sha256 != hash {
+                set_string_preserving_decor(table, "generated_sha256", &hash);
+            }
+            if existing.newline != newline {
+                set_string_preserving_decor(table, "newline", newline);
+            }
+        } else {
+            let mut table = Table::new();
+            table["ecosystem"] = value(ecosystem);
+            table["generated_sha256"] = value(&hash);
+            table["newline"] = value(newline);
+            self.document["sections"][path][id] = Item::Table(table);
+        }
+        self.sections.insert(key, record);
         self.changed = true;
         Ok(())
     }
@@ -209,6 +239,18 @@ fn ensure_table(document: &mut DocumentMut, key: &str) {
     if !document.get(key).is_some_and(Item::is_table) {
         document[key] = Item::Table(Table::new());
     }
+}
+
+fn set_string_preserving_decor(table: &mut Table, key: &str, new_value: &str) {
+    let item = table
+        .get_mut(key)
+        .expect("parsed known record retains required field");
+    let current = item
+        .as_value_mut()
+        .expect("parsed known record field remains a value");
+    let decor = current.decor().clone();
+    *current = toml_edit::Value::from(new_value);
+    *current.decor_mut() = decor;
 }
 
 fn parse_ecosystems(item: Option<&Item>) -> Result<HashMap<String, EcosystemRecord>, InitFailure> {
@@ -394,6 +436,67 @@ mod tests {
         assert!(output.contains("[custom]"));
         assert!(output.contains("seed = { name = 'UPPER', kind = 'plugin' }"));
         assert!(output.contains("[ecosystems.repofolio]"));
+    }
+
+    #[test]
+    fn updating_known_file_and_section_fields_preserves_record_extensions_and_decor() {
+        let old_hash = "0000000000000000000000000000000000000000000000000000000000000000";
+        let input = format!(
+            "schema_version = 1\n\
+[files.'.gitignore']\n\
+ecosystem = 'repofolio' # ecosystem decor\n\
+generated_sha256 = '{old_hash}' # hash decor\n\
+# custom field comment\n\
+custom = 'keep'\n\
+[files.'.gitignore'.extension]\n\
+# nested file comment\n\
+answer = 42\n\
+[sections.'.gitignore'.'folio:rust']\n\
+ecosystem = 'rust' # section ecosystem decor\n\
+generated_sha256 = '{old_hash}' # section hash decor\n\
+newline = 'lf' # newline decor\n\
+custom = 'section-keep'\n\
+[sections.'.gitignore'.'folio:rust'.extension]\n\
+# nested section comment\n\
+enabled = true\n"
+        );
+        let mut lock = LockFile::parse(Some(input.as_bytes())).unwrap();
+
+        lock.record_file(".gitignore", "repofolio", b"new whole file")
+            .unwrap();
+        lock.record_section(".gitignore", "folio:rust", "rust", b"new section", "crlf")
+            .unwrap();
+        let output = lock.finish().unwrap();
+
+        for retained in [
+            "ecosystem = 'repofolio' # ecosystem decor",
+            "# ecosystem decor",
+            "# hash decor",
+            "# custom field comment",
+            "custom = 'keep'",
+            "[files.'.gitignore'.extension]",
+            "# nested file comment",
+            "answer = 42",
+            "ecosystem = 'rust' # section ecosystem decor",
+            "# section ecosystem decor",
+            "# section hash decor",
+            "# newline decor",
+            "custom = 'section-keep'",
+            "[sections.'.gitignore'.'folio:rust'.extension]",
+            "# nested section comment",
+            "enabled = true",
+        ] {
+            assert!(
+                output.contains(retained),
+                "lost lock extension: {retained}\nrendered lock:\n{output}"
+            );
+        }
+        assert!(output.contains("generated_sha256 = \"91ecd0faf56efe7c6b5b9a51c0d8f5e656d5b938b4f0838ae66fd902df67f151\" # hash decor"), "rendered lock:\n{output}");
+        assert!(output.contains("generated_sha256 = \"f5eacff124c72b6161a3105fb7b7bd34dc639a702f01511b90d887d9bb1ed5da\" # section hash decor"), "rendered lock:\n{output}");
+        assert!(
+            output.contains("newline = \"crlf\" # newline decor"),
+            "rendered lock:\n{output}"
+        );
     }
     #[test]
     fn rejects_schema_hash_newline_and_self_hash() {
