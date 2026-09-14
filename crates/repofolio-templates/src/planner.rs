@@ -611,9 +611,13 @@ fn validate_owned_section(
     } else {
         "\n"
     };
-    let begins = complete_line_ranges(text, "# BEGIN folio:rust", newline);
-    let ends = complete_line_ranges(text, "# END folio:rust", newline);
-    let valid = begins.len() == 1 && ends.len() == 1 && begins[0].1 <= ends[0].0;
+    let begins = complete_line_ranges(text, "# BEGIN folio:rust");
+    let ends = complete_line_ranges(text, "# END folio:rust");
+    let valid = begins.len() == 1
+        && ends.len() == 1
+        && begins[0].1 <= ends[0].0
+        && begins[0].2 == newline.len()
+        && ends[0].2 == newline.len();
     let section_matches = valid && hash(&bytes[begins[0].0..ends[0].1]) == record.generated_sha256;
     if !section_matches {
         return Err(conflict(
@@ -624,13 +628,23 @@ fn validate_owned_section(
     Ok(())
 }
 
-fn complete_line_ranges(text: &str, marker: &str, newline: &str) -> Vec<(usize, usize)> {
+fn complete_line_ranges(text: &str, marker: &str) -> Vec<(usize, usize, usize)> {
     text.match_indices(marker)
         .filter_map(|(start, _)| {
             let begins_line = start == 0 || text.as_bytes()[start - 1] == b'\n';
             let after_marker = start + marker.len();
-            let ends_line = text[after_marker..].starts_with(newline);
-            (begins_line && ends_line).then_some((start, after_marker + newline.len()))
+            let newline_len = if text[after_marker..].starts_with("\r\n") {
+                2
+            } else if text[after_marker..].starts_with('\n') {
+                1
+            } else {
+                0
+            };
+            (begins_line && newline_len != 0).then_some((
+                start,
+                after_marker + newline_len,
+                newline_len,
+            ))
         })
         .collect()
 }
@@ -764,15 +778,17 @@ mod tests {
 
     #[test]
     fn owned_section_requires_complete_marker_lines_and_ignores_outside_mentions() {
-        for (newline, section, digest) in [
+        for (newline, section, other_newline_section, digest) in [
             (
                 "lf",
                 "# BEGIN folio:rust\n/target/\n# END folio:rust\n",
+                "# BEGIN folio:rust\r\n/target/\r\n# END folio:rust\r\n",
                 "c7e3c39dc8873a805fea7b91d0145ee5af1e3e5a1d37c3c6adda7b57e8a6d62b",
             ),
             (
                 "crlf",
                 "# BEGIN folio:rust\r\n/target/\r\n# END folio:rust\r\n",
+                "# BEGIN folio:rust\n/target/\n# END folio:rust\n",
                 "e8545622512fe1264038bc4ec7ac598f2b5cf612282f2f13629297cb08652414",
             ),
         ] {
@@ -789,6 +805,26 @@ mod tests {
 
             let prefixed_begin = format!("not-a-marker {section}");
             assert!(validate_owned_section(prefixed_begin.as_bytes(), &record).is_err());
+
+            let mixed_newline_duplicate = format!("{section}{other_newline_section}");
+            assert!(
+                validate_owned_section(mixed_newline_duplicate.as_bytes(), &record).is_err(),
+                "accepted a duplicate section using the other newline convention for {newline} ownership"
+            );
+
+            let mismatched_newline_record = crate::lock::SectionRecord {
+                ecosystem: "rust".into(),
+                generated_sha256: hash(other_newline_section.as_bytes()),
+                newline: newline.into(),
+            };
+            assert!(
+                validate_owned_section(
+                    other_newline_section.as_bytes(),
+                    &mismatched_newline_record,
+                )
+                .is_err(),
+                "accepted a sole marker pair that disagrees with the recorded {newline} newline"
+            );
         }
     }
 }
