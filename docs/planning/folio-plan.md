@@ -139,7 +139,8 @@ below.
 6. **upskill = fourth orchestrated binary.** Same contract, no lib, no special
    case. upskill **owns the agent-layout map** (which agent reads which
    directory/format) and skill materialization; folio never hardcodes an agent
-   path. folio drives `upskill update` (bootstrap), `upskill doctor --json`
+   path. folio bootstrap installs the versions in the upskill lockfile (needs a
+   new upskill command, see U1), and folio drives `upskill doctor --json`
    (check rules: declared ⇒ installed ⇒ consistent) and `upskill list
    --json` (mcp/explain payload). Declaration lives in
    upskill's own config file, not `project.toml` (per `config.<tool>`
@@ -340,7 +341,8 @@ execution and failed-run reporting verified before claiming runner completion.
 - `folio version` reads the project version; `folio version bump` mutates it
   (`--dry-run` emits the effect plan). `folio --version` identifies the CLI.
 - `repofolio-release` drives the pinned `git-std` binary: `git std bump --dry-run
-  --format json` → present `BumpPlan` → approve → `git std bump` → **verify
+  --format json` → present `BumpPlan` → approve → `git std bump
+  --expect-plan <id>` → **verify
   actuals against plan** (fidelity AC from B2). Single-version mode pinned by
   config folio writes/validates. `hooks`: generate/validate files + shims;
   runtime stays the git-fired binary.
@@ -362,7 +364,7 @@ tag, one changelog; a divergent plan/apply is caught by the fidelity check.
   declared ⇒ installed ⇒ consistent via `upskill doctor --json`.
 
 **Pull upstream first:** git-std **G1 + G4 + B3**, prim **B1 + H1′**,
-upskill **U1–U3** (post-verification).
+upskill **U1–U3** (gaps listed in 1.3).
 **Exit:** an agent completes a governed release (check → fmt → plan →
 human approve → apply) via MCP guidance + shell execution only.
 
@@ -385,7 +387,7 @@ lockstep.
 | v0.2 tools+hygiene | **F3(P0)**, G1, A1, D2 | — (assets ✓) | — |
 | v0.3 runner | — | — (grammar gate) | — |
 | v0.5 version+hooks | — | A1, A2, C3(JSON), B2 | — |
-| v0.6 knowledge | B1, H1′ | G1, G4, B3 | U1–U3 (verify first) |
+| v0.6 knowledge | B1, H1′ | G1, G4, B3 | U1–U3 (gaps in 1.3) |
 | v0.9 hardening | F2 | D1 | U4 |
 
 ### Suggested first slice (~2–3 weeks)
@@ -394,17 +396,17 @@ lockstep.
    JSON/asset inventory spike, install-docs reconciliation.
 2. **`folio check` walking skeleton** — vertical slice to green/red on
    fixtures with JSON output.
-3. In parallel: **prim F3** (prebuilts + checksums — now the critical-path
-   upstream item, replacing the deleted H1) and **verify upskill** (1.3).
+3. In parallel: the **upskill gaps** in 1.3. prim F3 (prebuilts + checksums)
+   is released.
 
 ## Verification follow-ups
 
 1. JSON-surface inventory results per tool vs contract (M0 spike) — becomes
    the upstream work order.
-2. Release-asset/checksum matrix: prim F3 delivery; upskill U4; confirm
+2. Release-asset/checksum matrix: prim F3 and upskill U4 are released; confirm
    shfmt/shellcheck/actionlint asset naming is stable enough to pin.
-3. upskill ground truth: CLI surface, install model, git-hosted skill
-   packages (gates 1.3 and the spec agent-layer paragraph).
+3. upskill ground truth: checked 2026-12-30, see 1.3. The open gaps still gate
+   the spec agent-layer paragraph.
 4. Plan/apply fidelity mechanism on `git std bump` (B2 AC) — folio-side diff
    vs git-std-side guarantee; settle the split.
 5. Foliofile grammar review points closed before any M3 code.
