@@ -103,7 +103,7 @@ contract (codes · JSON · exit semantics) holds from this release onward.
 - **`doctor`:** lock vs cache vs default toolset vs PATH-skew (standalone
   prim vs pinned prim). **`bootstrap`** shrinks upstream: repo script does
   git plumbing + installs folio; `folio bootstrap` ensures everything else —
-  including git-std, then `git std hooks install`.
+  including git-std, then `git std bootstrap`.
 - **`fmt`/`lint`/`fix`:** `repofolio-fmt` spawns the pinned `prim` binary (batch
   file lists, one spawn per verb, JSON in/out); shell tier shfmt + shellcheck;
   aggregated report, upstream codes passed through.
@@ -209,8 +209,8 @@ injected plan/apply divergence is caught by the fidelity check.
 - `explain <code>` — human/agent explanation for any diagnostic code across
   the suite, from the same dumps.
 - **Skills governance:** spec agent-layer paragraph (`.agents/skills/`,
-  SHOULD) live; `folio bootstrap` runs `upskill install`; `folio check` rules
-  declared ⇒ installed ⇒ current via `upskill status --format json`. upskill
+  SHOULD) live; `folio bootstrap` runs `upskill update`; `folio check` rules
+  declared ⇒ installed ⇒ consistent via `upskill doctor --json`. upskill
   owns the agent-layout map; folio never hardcodes an agent path.
 
 **Upstream deps:** git-std **G1 + G4 + B3**, prim **B1 + H1′**, upskill
@@ -292,9 +292,9 @@ green `doctor`; every orchestrated tool verifies signature + checksum.
 ## Dependency ladder (condensed)
 
 Historical backlog IDs below map to live GitHub stories in the
-[2026-09-12 upstream reconciliation](folio-plan.md#upstream-story-reconciliation--2026-09-12).
-Use that dated inventory for tracking; several original prerequisites already
-have closed issues, while released-contract verification remains open.
+[2026-12-30 upstream reconciliation](folio-plan.md#upstream-story-reconciliation--2026-12-30).
+Use that dated inventory for tracking. The prim and git-std prerequisites are
+released; the remaining gaps are in upskill.
 
 | folio | pulls first |
 |---|---|
