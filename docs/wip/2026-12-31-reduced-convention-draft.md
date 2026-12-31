@@ -39,6 +39,7 @@ Agreed in the discussion, except where a row says otherwise.
 | `packages/` | Node and Deno | `package.json` or `deno.json` with workspaces | The npm, pnpm, yarn and Deno workspace usage |
 | `libs/` | C and C++ | Build-system file (for example `CMakeLists.txt`) | The Pitchfork Layout |
 
+- Node and Deno share `packages/`. Agreed on 2026-12-31.
 - Each ecosystem keeps its own workspace mechanism. The convention fixes only
   the directory name and the root file.
 - A C or C++ library lives in `libs/<name>/`, with public headers in
@@ -104,16 +105,15 @@ Proposed.
 
 ## Open questions
 
-1. Do Node and Deno share `packages/`, or does each get a directory?
-2. Is `folio init` worth keeping, or is a template repository enough? The
+1. Is `folio init` worth keeping, or is a template repository enough? The
    `init` branch is about 9,000 lines and is not merged. It is worth keeping
    only if a changed template must be applied again to existing repositories.
-3. Where are tool versions pinned, now that folio does not install tools? For
+2. Where are tool versions pinned, now that folio does not install tools? For
    example in the `dock` CI images, or with a tool version manager.
-4. Does the manifest keep three formats, or only `project.toml`?
-5. Where does the convention text live: in this repository (decision 0002), or
+3. Does the manifest keep three formats, or only `project.toml`?
+4. Where does the convention text live: in this repository (decision 0002), or
    in `driftsys/repofolio`, whose current text is still uncommitted?
-6. Is the folio roadmap dropped or frozen?
+5. Is the folio roadmap dropped or frozen?
 
 ## Alternatives considered
 
