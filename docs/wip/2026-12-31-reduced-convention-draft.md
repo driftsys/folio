@@ -99,7 +99,7 @@ goal in April. It was lost when `rust::build` became a recipe name, because
 | Point | Status | Content |
 | --- | --- | --- |
 | Shell for commands | **Agreed** | The `sh` of the system (option A). Rejected: an embedded shell (`deno_task_shell`), a large dependency that covers part of the shell syntax; and no shell at all, which forbids pipes and `&&`. |
-| Form of the override file | Proposed | A table of commands in TOML, in place of the `just`-like grammar. The default commands are already a `[commands]` table in `folio.ecosystem.toml`, and a repository-local definition already replaces a built-in one, so a grammar repeats an existing mechanism. |
+| Form of the override file | Proposed | A table of commands in TOML, in place of the `just`-like grammar. The default commands are already a `[commands]` table in `folio.ecosystem.toml`, and the command specification plans that a repository-local definition replaces a built-in one (planned, not implemented), so a grammar would repeat that mechanism. |
 | File format | Proposed | TOML only for the files of folio; JSON for machine output. Before removing YAML from the project manifest, check the effect on MarkSpec, which shares that manifest. |
 | prim and git-std | Proposed | Three independent tools with no special contract. prim is a command of the table (`fmt = "prim fmt"`), like `cargo`. folio does not call git-std; the git-std hooks call `folio fmt` and `folio check`. |
 | Language | Proposed | Rust stays. |
@@ -146,7 +146,7 @@ The maintainer reviews each element in turn, with its rationale. Status on
 | # | Element | Status | Rationale or recommendation |
 | --- | --- | --- | --- |
 | 1 | Tool installer and version lock (`folio tools`, pins in `.folio.lock`, `doctor`) | **Decided: drop, with a debt** | It mainly corrects a drift that separate binaries create, and it is expensive. The debt: tool versions are not locked (see "Debts"). |
-| 2 | Foliofile with its own runner | **Decided: keep** | folio must be self-sufficient. The grammar is small and the shell is a library. |
+| 2 | Override file run by folio itself | **Decided: keep** | folio must be self-sufficient. folio runs the commands with the `sh` of the system. The form of the file is open: see "Design points". |
 | 3 | Test suites and targets (`--unit`, `--spec`, `--target`, emulator lifecycle, timeouts, retries) | Pending | Recommended: drop. Very expensive; it turns folio into a test platform. |
 | 4 | JUnit and TAP reports | Pending | Recommended: drop. Depends on element 3. |
 | 5 | MCP server and `explain` | Pending | Recommended: later. Skills in a plugin cover the guidance. |
