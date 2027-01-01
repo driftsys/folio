@@ -78,12 +78,13 @@ Proposed, except where marked agreed above.
   what passed, failed or was blocked. It verifies formatting without rewriting.
 - **JSON output and stable codes**, in a simple form, for agents and CI.
 - **`check`** verifies the convention. It exists on `main`.
-- **Foliofile:** a strict subset of the `just` syntax (string variables,
-  recipes with parameters and dependencies, `{{name}}` interpolation). The
-  shell comes from a library (`deno_task_shell`), so recipes also run on
-  Windows without `bash`.
+- **Override file:** its form is not decided. See "Design points".
+- **Shell:** folio runs each command with the `sh` of the system, as git-std
+  does for hook commands. **Agreed on 2027-01-01.** On Windows this is the `sh`
+  that Git installs. No shell is embedded.
 
-Points of the Foliofile specification to fix first, from the review: the
+If the `just`-like grammar is kept, points of its specification to fix first,
+from the review: the
 undefined `command-char` symbol, no way to pass arguments to a dependency, two
 conflicting exit-code rules, managed sections with no end marker, and two
 chapters that define different subsets.
@@ -92,6 +93,35 @@ Open design point: whether every Foliofile stays a valid justfile. That was the
 goal in April. It was lost when `rust::build` became a recipe name, because
 `just` rejects `::` in a recipe name (stated in `folio-commands.md` for just
 1.38; not tested again).
+
+## Design points
+
+| Point | Status | Content |
+| --- | --- | --- |
+| Shell for commands | **Agreed** | The `sh` of the system (option A). Rejected: an embedded shell (`deno_task_shell`), a large dependency that covers part of the shell syntax; and no shell at all, which forbids pipes and `&&`. |
+| Form of the override file | Proposed | A table of commands in TOML, in place of the `just`-like grammar. The default commands are already a `[commands]` table in `folio.ecosystem.toml`, and a repository-local definition already replaces a built-in one, so a grammar repeats an existing mechanism. |
+| File format | Proposed | TOML only for the files of folio; JSON for machine output. Before removing YAML from the project manifest, check the effect on MarkSpec, which shares that manifest. |
+| prim and git-std | Proposed | Three independent tools with no special contract. prim is a command of the table (`fmt = "prim fmt"`), like `cargo`. folio does not call git-std; the git-std hooks call `folio fmt` and `folio check`. |
+| Language | Proposed | Rust stays. |
+
+Sketch of the TOML table (key names not defined yet):
+
+```toml
+[commands.rust]
+test = "cargo nextest run"        # replace the default of one ecosystem
+
+[commands]
+build = ["./scripts/generate.sh", "folio::build", "./scripts/package.sh"]  # extend
+deploy = "./scripts/deploy.sh"    # add
+release = "just release"          # hand over to another tool
+```
+
+- `folio::build` always names the default command, so an override can call it.
+- The table has no recipe parameters, no dependencies between recipes and no
+  conditions. A repository that needs them calls `just` or a script.
+- If this proposal is agreed, the contracts built in prim and git-std for the
+  earlier orchestration plan (effect plans, conformance tests) no longer serve
+  folio. An inventory of that work was offered and is not done.
 
 ## Shared directories and core files
 
