@@ -3,8 +3,8 @@
 Status: **draft, working memory**. Started on 2026-12-31 and updated on
 2027-01-01 from a discussion with the maintainer. Each section says whether its
 content was agreed in that discussion or is only proposed. Nothing here is
-implemented. The review in "Review of what to drop" is **in progress**: see
-"How to resume" at the end.
+implemented. The review in "Review of what to drop" is **complete**: all 16
+elements have a decision. See "How to resume" at the end for what remains.
 
 ## Why
 
@@ -19,27 +19,49 @@ features.
 Agreed in the discussion:
 
 1. **Follow the established usage of each ecosystem.** The convention takes
-   the directory names that each ecosystem already uses and does not invent
-   names.
+   the most established directory name of each ecosystem and, when no
+   directory name is established, the term that the ecosystem uses. Reworded
+   on 2027-01-01 after the verification of the sources: the earlier text said
+   that the convention does not invent names, which `modules/` did not meet.
 2. **The convention is about layout.** It states where the code of each
    ecosystem lives in a repository that holds several ecosystems.
 3. **No task file for a supported language.** In a repository of a supported
    ecosystem, `folio build`, `folio test` and the other standard verbs work
    with no file to write. This is the main value of folio over `just`.
-4. **The Foliofile stays.** It replaces a default command, extends one, or
+4. **The override file stays.** Its form is a TOML table in `folio.toml`
+   (agreed on 2027-01-01; the earlier name was Foliofile). It replaces a default command, extends one, or
    adds a command that folio does not know.
 5. **folio is self-sufficient.** folio runs the Foliofile with its own runner,
    so a repository needs no other task tool. Agreed on 2027-01-01, in place of
    the earlier proposal to run the file with `just`.
-6. **Closed and scoped features.** The code stays small because each feature
+6. **Ecosystems are data, with an embedded default.** The code of folio names
+   no ecosystem. The definitions come from the convention; folio prefers a
+   definition in the repository and otherwise uses the one compiled into the
+   binary. Agreed on 2027-01-01 (open question 7).
+7. **Closed and scoped features.** The code stays small because each feature
    has a fixed scope and is finished without known bugs, not because features
    are handed to other tools.
 
 Proposed by the maintainer, not yet detailed:
 
-7. **Skills as a plugin.** The scaffolding and migration procedures are skills,
+8. **Skills as a plugin.** The scaffolding and migration procedures are skills,
    published as a plugin (built with `upskill pack`), so that an agent applies
    the convention.
+9. **The convention repository hosts the templates and the configuration.**
+   Proposed on 2027-01-01. CI rules and `init` are matters of the convention.
+   Templates and skills handle them: the convention repository holds the
+   templates and the configuration that `folio init` and `folio add` apply,
+   and that the skills use. `driftsys/repofolio` already has this form for
+   three ecosystems: `ecosystems/rust/`, `ecosystems/android/` and
+   `ecosystems/aosp/` each hold a `folio.ecosystem.toml`, a `templates/`
+   directory and a `sections/` directory. These are empty scaffolds (checked
+   on 2027-01-01): the two directories hold no file, and the
+   `folio.ecosystem.toml` of Rust holds only a name and a version. The default
+   commands of `folio build` and the other verbs are not templates: they are
+   the `[commands]` table of the same `folio.ecosystem.toml`, which folio reads
+   at each run and which writes no file in the repository (direction 3). How
+   folio obtains the definitions is agreed (direction 6); the templates
+   follow the same rule (open question 2).
 
 ## Ecosystem directories
 
@@ -48,19 +70,63 @@ Agreed in the discussion.
 | Directory | Ecosystem | Root file | Follows |
 | --- | --- | --- | --- |
 | `crates/` | Rust (Cargo) | `Cargo.toml` with `[workspace]` | The common Cargo workspace usage |
-| `modules/` | Gradle (Kotlin, Java, Android) | `settings.gradle.kts` | The Gradle and Android term "module" |
+| `modules/` | Gradle (Kotlin, Java, Android) | `settings.gradle.kts` | The Gradle and Android term "module"; no directory name is established |
 | `packages/` | Node and Deno | `package.json` or `deno.json` with workspaces | The npm, pnpm, yarn and Deno workspace usage |
 | `libs/` | C and C++ | Build-system file (for example `CMakeLists.txt`) | The Pitchfork Layout |
 
 - Node and Deno share `packages/`.
 - Each ecosystem keeps its own workspace mechanism. The convention fixes only
   the directory name and the root file.
-- A C or C++ library lives in `libs/<name>/`, with public headers in
-  `libs/<name>/include/<name>/` and sources in `libs/<name>/src/`.
+- A C or C++ library lives in `libs/<name>/`. As in Pitchfork, its sources
+  are in `libs/<name>/src/`; when public headers are separated from the
+  sources they are in `libs/<name>/include/`, under a path that follows the
+  namespace of the component. `libs/<name>/include/<name>/` is one such form.
+- The four names do not have the same support: `crates/` is recommended by
+  the Cargo book, `packages/` is the name in the official examples of npm,
+  pnpm, Yarn and Deno, `libs/` comes from a third-party specification, and
+  `modules/` takes the term of Gradle and Android because no directory name
+  is established there.
+- A Gradle repository may keep the module types of the Android modularization
+  guide inside the directory: `modules/app/`, `modules/core/<name>/`,
+  `modules/feature/<name>/`.
 - This changes one rule of the current standard: C and C++ move from
   `modules/` to `libs/`, and `modules/` goes to Gradle.
-- The statements about Pitchfork and about the usage of each ecosystem were
-  written from memory. Verify them before this draft becomes a record.
+
+### Verification of the sources
+
+Checked on 2027-01-01 against the documentation sources in the official
+repositories (rendered pages were not read; the Android quote came through a
+search, not a direct read). Result for each row of the table:
+
+- **`crates/`: confirmed.** The Cargo book recommends it in a tip: "Keep all
+  member packages in a flat directory (commonly `crates/`) and use a glob
+  pattern for the `members` field". rust-analyzer, ripgrep and bevy use it.
+  Source: `doc/book/src/reference/workspaces.md` in `rust-lang/cargo`.
+- **`packages/`: confirmed as the name used in examples; no tool prescribes
+  it.** The npm, pnpm and Yarn workspace documentation all use `packages/` in
+  examples. The Deno documentation uses `packages/` in some examples and
+  accepts a root `package.json` with `workspaces`.
+- **`libs/`: confirmed, with two corrections.** Pitchfork defines `libs/` as
+  the "Directory for main project submodules", and states that its presence
+  excludes the top-level `src/` and `include/`. Correction 1: in a submodule,
+  `src/` and `include/` are optional; `include/` exists only when headers are
+  separated from sources, and in the merged placement the headers are in
+  `src/`. Correction 2: the path under `include/` follows the namespace of the
+  component (a "should"), not the library name. The bullet above on
+  `libs/<name>/include/<name>/` is therefore one permitted form, not the rule
+  of Pitchfork. Source: `data/spec.bs` in `vector-of-bool/pitchfork`.
+- **`modules/`: the term is confirmed, the directory name is not.** Android
+  and Gradle both use the word "module" for a subproject. No source read shows
+  a top-level `modules/` directory as a usage: the Gradle examples and Now in
+  Android use top-level `app/`, `core/` and `feature/`. The search did not
+  cover every page. A `modules/` directory for Gradle is therefore a name that
+  this convention introduces. **Decided on 2027-01-01: keep `modules/`**, and
+  reword direction 1 so that the term of the ecosystem is used when no
+  directory name is established. Rejected: no directory for Gradle, which
+  mixes Gradle members with the directories of other ecosystems at the root;
+  and the Android names `app/`, `core/`, `feature/` at the root, which come
+  from a guide for applications and do not fit a library or a Kotlin project
+  with no application.
 
 Rule that a tool can check, per ecosystem: when the root file exists, every
 workspace member that it lists is under the directory of that ecosystem.
@@ -70,27 +136,40 @@ workspace member that it lists is under the directory of that ecosystem.
 Proposed, except where marked agreed above.
 
 - **Detect** the ecosystems of a repository from their root files.
-- **Map** each standard verb (`fmt`, `check`, `lint`, `test`, `build`) to the
-  native command of each ecosystem, from a data table. The
+- **Map** each standard verb (`fmt`, `check`, `lint`, `test`, `bench`,
+  `build`) to the native command of each ecosystem, from a data table. The
   `folio.ecosystem.toml` format already has a `[commands]` section for this.
+- **`test` and `bench` have no suites, targets, timeouts or retries** (agreed
+  on 2027-01-01, element 3 of the review). Each runs one native command per
+  ecosystem. A repository adds the rest in the override file.
+- **A verb that an ecosystem does not define** (agreed on 2027-01-01). A verb
+  absent from the `[commands]` table of an ecosystem is not defined for that
+  ecosystem. `folio <verb>` runs the verb in each ecosystem that defines it
+  and reports the others as not defined, without a failure. If no ecosystem
+  of the repository defines the verb, folio fails with a message that says how
+  to add it in `folio.toml`. A repository defines a missing verb in its
+  `folio.toml`. `bench` therefore needs no special rule: the Rust definition
+  holds `bench = "cargo bench"`, and a definition with no benchmark command
+  has no such line.
+- **`bench` is not part of `all`** (agreed on 2027-01-01). `all` runs the
+  verifications; a benchmark measures and is slow.
 - **Run** a verb on every ecosystem, or on one with `rust::build`.
 - **`all`** runs every verification, continues after a failure, and reports
   what passed, failed or was blocked. It verifies formatting without rewriting.
 - **JSON output and stable codes**, in a simple form, for agents and CI.
 - **`check`** verifies the convention. It exists on `main`.
-- **Override file:** its form is not decided. See "Design points".
+- **Override file:** a TOML table of commands in `folio.toml`. Agreed on
+  2027-01-01. See "Design points".
 - **Shell:** folio runs each command with the `sh` of the system, as git-std
   does for hook commands. **Agreed on 2027-01-01.** On Windows this is the `sh`
   that Git installs. No shell is embedded.
 
-If the `just`-like grammar is kept, points of its specification to fix first,
-from the review: the
-undefined `command-char` symbol, no way to pass arguments to a dependency, two
-conflicting exit-code rules, managed sections with no end marker, and two
-chapters that define different subsets.
-
-Open design point: whether every Foliofile stays a valid justfile. That was the
-goal in April. It was lost when `rust::build` became a recipe name, because
+The `just`-like grammar is not kept. Its specification had defects that the
+review listed (an undefined `command-char` symbol, no way to pass arguments to
+a dependency, two conflicting exit-code rules, managed sections with no end
+marker, and two chapters that define different subsets); they no longer need a
+fix. The goal of April, that every Foliofile stays a valid justfile, is
+dropped; it was already lost when `rust::build` became a recipe name, because
 `just` rejects `::` in a recipe name (stated in `folio-commands.md` for just
 1.38; not tested again).
 
@@ -99,12 +178,12 @@ goal in April. It was lost when `rust::build` became a recipe name, because
 | Point | Status | Content |
 | --- | --- | --- |
 | Shell for commands | **Agreed** | The `sh` of the system (option A). Rejected: an embedded shell (`deno_task_shell`), a large dependency that covers part of the shell syntax; and no shell at all, which forbids pipes and `&&`. |
-| Form of the override file | Proposed | A table of commands in TOML, in place of the `just`-like grammar. The default commands are already a `[commands]` table in `folio.ecosystem.toml`, and the command specification plans that a repository-local definition replaces a built-in one (planned, not implemented), so a grammar would repeat that mechanism. |
-| File format | Proposed | TOML only for the files of folio; JSON for machine output. Before removing YAML from the project manifest, check the effect on MarkSpec, which shares that manifest. |
+| Form of the override file | **Agreed** | A table of commands in TOML, in the file `folio.toml`, in place of the `just`-like grammar. It has the same form as the `[commands]` table of an ecosystem definition, so folio has one mechanism. Three rules: a value is one command, or a list of commands that run in order and stop at the first failure; `folio::<verb>` in a list calls the default command; arguments after `--` go to the last command. Rejected: the `just`-like grammar, which needs its own parser, a corrected specification and the language server that element 6 set aside. Measured on 2027-01-01 in the 11 driftsys justfiles (approximate count by text patterns): 9 use dependencies between recipes, 6 use conditions or interpolation, 3 use recipe parameters; most of these recipes are the standard verbs, which become defaults. |
+| File format | **Agreed for the manifest**; proposed for the rest | YAML for the organization manifest (`project.yaml` only, agreed on 2027-01-01); TOML for the files of folio (ecosystem definitions, override file); JSON for machine output. |
 | prim and git-std | Proposed | Three independent tools with no special contract. prim is a command of the table (`fmt = "prim fmt"`), like `cargo`. folio does not call git-std; the git-std hooks call `folio fmt` and `folio check`. |
 | Language | Proposed | Rust stays. |
 
-Sketch of the TOML table (key names not defined yet):
+Sketch of `folio.toml` (key names not defined yet):
 
 ```toml
 [commands.rust]
@@ -119,7 +198,7 @@ release = "just release"          # hand over to another tool
 - `folio::build` always names the default command, so an override can call it.
 - The table has no recipe parameters, no dependencies between recipes and no
   conditions. A repository that needs them calls `just` or a script.
-- If this proposal is agreed, the contracts built in prim and git-std for the
+- If the proposal "prim and git-std" of the table above is agreed, the contracts built in prim and git-std for the
   earlier orchestration plan (effect plans, conformance tests) no longer serve
   folio. An inventory of that work was offered and is not done.
 
@@ -145,22 +224,22 @@ The maintainer reviews each element in turn, with its rationale. Status on
 
 | # | Element | Status | Rationale or recommendation |
 | --- | --- | --- | --- |
-| 1 | Tool installer and version lock (`folio tools`, pins in `.folio.lock`, `doctor`) | **Decided: drop, with a debt** | It mainly corrects a drift that separate binaries create, and it is expensive. The debt: tool versions are not locked (see "Debts"). |
-| 2 | Override file run by folio itself | **Decided: keep** | folio must be self-sufficient. folio runs the commands with the `sh` of the system. The form of the file is open: see "Design points". |
-| 3 | Test suites and targets (`--unit`, `--spec`, `--target`, emulator lifecycle, timeouts, retries) | Pending | Recommended: drop. Very expensive; it turns folio into a test platform. |
-| 4 | JUnit and TAP reports | Pending | Recommended: drop. Depends on element 3. |
-| 5 | MCP server and `explain` | Pending | Recommended: later. Skills in a plugin cover the guidance. |
-| 6 | Language server (LSP) | Pending | Recommended: later. |
-| 7 | Documentation portal (`pages`) | Pending | Recommended: drop. |
-| 8 | Forge check (`forge check`) | Pending | Recommended: drop. |
-| 9 | `migrate` and `self-update` | Pending | Recommended: later. |
-| 10 | folio driving upskill | Pending | Recommended: drop. upskill moved to plugins and a `upskill.toml` manifest. |
-| 11 | `folio init` (branch `feat/core-rust-init`, about 9,000 lines, not merged) | Pending | Recommended: set aside. Templates and an agent cover a new repository; `init` matters for safe re-application to existing ones. |
-| 12 | Security chapter of the standard | Pending | Recommended: drop. Almost nothing in it can be checked from a checkout. |
-| 13 | CI stage rules and repository roles | Pending | Recommended: drop. Same reason; the stage order contradicts itself. |
-| 14 | `model/` layer and code generation | Pending | Recommended: later, when a project needs it. |
-| 15 | Appendices: C-Certified, Android, AOSP | Pending | Recommended: drop until a project needs them. |
-| 16 | `runw`, and three manifest formats | Pending | Recommended: drop `runw`; keep `project.toml` only. |
+| 1 | Tool installer and version lock (`folio tools`, pins in `.folio.lock`, `doctor`) | **Decided: drop, with a debt** | It mainly corrects a drift that separate binaries create, and it is expensive. The debt: tool versions are not locked (see "Debts"). Dropped with it on 2027-01-01, because they depend on the installer: `folio bundle`, the tools mirror (`FOLIO_TOOLS_MIRROR`) and cosign verification in `folio tools`. |
+| 2 | Override file run by folio itself | **Decided: keep** | folio must be self-sufficient. folio runs the commands with the `sh` of the system. The form is a TOML table in `folio.toml`: see "Design points". |
+| 3 | Test suites and targets (`--unit`, `--spec`, `--target`, emulator lifecycle, timeouts, retries) | **Decided: drop, keep plain `test` and `bench`** | Very expensive; it turns folio into a test platform. folio still runs tests and benchmarks: `test` and `bench` are standard verbs that run the native command of each ecosystem, and the override file adds what a repository needs beyond that (a suite, a device, a timeout). |
+| 4 | JUnit and TAP reports | **Decided: drop from folio** | After element 3, folio knows one result per verb and ecosystem, not one per test. folio generates no JUnit file and no TAP output; JSON is the only machine format of folio. The native test runners write JUnit files, and the override file configures the runner when needed. A CI rule on publishing these files was first agreed, then set aside with every CI rule (element 13). |
+| 5 | MCP server and `explain` | **Decided: set aside, both** | A skill in a plugin is better suited to enforce the workflow and the usage (direction 8). An agent with a shell gets the facts from `folio check --format json`. Reconsider when a client without a shell must apply the convention. |
+| 6 | Language server (LSP) | **Decided: set aside** | Its purpose was the Foliofile grammar. If the override file becomes a TOML table, a published JSON schema gives completion and validation in editors with no code in folio; publish that schema when the form of the files is decided. Reconsider only if the `just`-like grammar is kept. |
+| 7 | Documentation portal (`pages`) | **Decided: drop from folio** | It assembles four external generators and has no link with the layout convention. The maintainer's view, not detailed yet: a documentation portal is a rule of the convention (where each ecosystem writes its generated documentation) plus a separate indexer tool that builds the entry page. |
+| 8 | Forge check (`forge check`) | **Decided: drop** | It verifies a remote state, not a checkout, and needs network access and tokens. Reconsider as a separate tool or a skill that calls `gh`. |
+| 9 | `migrate` and `self-update` | **Decided: set aside, both** | `migrate` has nothing to migrate until the reduced convention has two published versions, and a layout migration is a procedure that a skill carries (direction 8). `self-update` repeats the work of `cargo install` or a package manager. Reconsider `migrate` at the first incompatible version of the convention that affects several repositories. |
+| 10 | folio driving upskill | **Decided: drop** | upskill moved to plugins and a `upskill.toml` manifest, and the integration depended on the installer dropped in element 1. The relation is reversed: upskill packs the skills of the convention, and folio knows nothing about upskill. |
+| 11 | `folio init` (branch `feat/core-rust-init`, 13 commits, about 10,000 lines added, last commit 2026-09-14, not merged) | **Decided: change direction; the current `init` is too large** | The current implementation is too large and is not merged as it is. The reduced scope is agreed: `init` and `add` write only missing files and never change an existing file, with no managed sections and no lock file (open question 2). Existing repositories are adapted with a skill. The branch is kept as a source. |
+| 12 | Security chapter of the standard | **Decided: drop** | Almost nothing in it can be checked from a checkout, and its trigger (`category = "prebuilts"`) is not defined in the schema. Reconsider as a separate document, with defined evidence for each rule, when a project must prove its supply chain to a third party. |
+| 13 | CI stage rules and repository roles | **Decided: drop the stages and the roles; set aside every CI rule** | The stage order contradicts itself, and the roles served only to trigger the security chapter. The maintainer set aside every CI rule on 2027-01-01, for the moment: the convention has no CI chapter. Proposed by the assistant and not retained for now: three recommendations (CI runs `folio all`; CI publishes the native JUnit reports; CI runs no other verification than `folio all`), delivered as one pipeline template per forge. |
+| 14 | `model/` layer and code generation | **Decided: set aside** | The maintainer first kept `model/` as a matter of the convention, then set the chapter aside on 2027-01-01, for the moment: the convention has no `model/` chapter and folio has no code-generation feature. Proposed by the assistant and not retained for now: keep only the directory name and the rule that generated code is not edited by hand, without `scripts/codegen/` and `.codegen-checksum`. Reconsider at the first project that shares an interface between two ecosystems. |
+| 15 | Appendices: C-Certified, Android, AOSP | **Decided: drop the three appendices from the text** | The C-Certified appendix is over-specified and conflicts with the command model. Android is a case of the Gradle row of "Ecosystem directories". The existing `ecosystems/android/` and `ecosystems/aosp/` directories of `driftsys/repofolio` stay in place until direction 9 is detailed; with direction 9 an ecosystem returns as a directory of templates. |
+| 16 | `runw`, and three manifest formats | **Decided: drop `runw`; `project.yaml` is the only manifest format** | `runw` has no function when folio is the runner. The manifest is `project.yaml` only, because MarkSpec reads only that file and validates it strictly (see open question 3). This replaces the earlier recommendation of `project.toml`. |
 
 ## Debts
 
@@ -169,6 +248,23 @@ The maintainer reviews each element in turn, with its rationale. Status on
   nothing; lock in a CI image or a shared action; lock per repository with a
   tool manager.
 
+## Follow-up work
+
+- **Convert every driftsys repository to `project.yaml`.** Decided by the
+  maintainer on 2027-01-01. Not started. State of the five repositories on
+  that date:
+  - dashscene: on `main`, clean, no other reference to `project.toml`.
+  - schemas: on `main`, clean; `AGENTS.md`, `README.md` and
+    `project/README.md` name `project.toml`, and the last one lists the three
+    formats.
+  - prim: on a feature branch, clean; no other reference to `project.toml`
+    (the matches are `pyproject.toml`).
+  - git-std: on `main`, clean; its code keeps the three version engines, so
+    only its own manifest and its configuration change.
+  - folio: on a feature branch with 2 uncommitted changes; the code and the
+    tests of `repofolio-manifest` and `repofolio-core`, and `CLAUDE.md`, must
+    change so that folio reads only `project.yaml`.
+
 ## Open questions
 
 1. **Link prim or git-std as libraries?** Left open on 2027-01-01. Facts:
@@ -176,12 +272,95 @@ The maintainer reviews each element in turn, with its rationale. Status on
    crates.io. `prim-fmt` holds only the formatting engine; file discovery,
    `.editorconfig`, `.primignore` and lint policy are in the `prim` program.
    Linking would reverse architecture decision 1 of `folio-plan.md`.
-2. Is `folio init` worth keeping, or are templates enough? (Element 11.)
-3. Does the manifest keep three formats, or only `project.toml`? (Element 16.)
-4. Where does the convention text live: in this repository (decision 0002), or
-   in `driftsys/repofolio`, whose current text is still uncommitted?
-5. What happens to `folio-plan.md` and `folio-roadmap.md` once this direction
-   is decided?
+2. What is the reduced scope of `folio init` and `folio add`? **Agreed on
+   2027-01-01.**
+   - `folio init` writes the missing core files: `project.yaml`, `README.md`,
+     `.gitignore`, `.gitattributes`, `.editorconfig`.
+   - `folio add <ecosystem>` writes the missing files of the templates of that
+     ecosystem, embedded in folio.
+   - `folio add <link>` copies the external definition into the repository,
+     then writes its missing files.
+   - `--dry-run` on the three commands lists the files that would be created
+     and the files that exist, as text or JSON.
+   - Rule 1: folio never changes an existing file; it reports the file as
+     existing and untouched.
+   - Rule 2: no managed sections and no `.folio.lock`. A second run only
+     creates what is still missing.
+   - Rule 3: the templates follow the rule of the definitions: embedded by
+     default, with preference to the repository (direction 6).
+   - Rule 4: a link is a local path or the git URL of one ecosystem directory,
+     with no registry of names.
+   - Lost: completing an existing file (for example adding `target/` to an
+     existing `.gitignore`; folio prints the missing lines), propagating an
+     update of the templates to files already created, and the guided adoption
+     of an existing Cargo workspace. A skill covers these, and `folio check`
+     verifies the result.
+   - The branch `feat/core-rust-init` is a source, not a base to merge. Its
+     planner, its apply step with partial-failure results, its managed
+     sections and its lock are removed. The share of its code that can be
+     reused was not measured. The reduced scope is to write as a new, short
+     design.
+3. Which format does the manifest keep? (Element 16.) **Decided on
+   2027-01-01: `project.yaml` only.** `project.toml` and `project.json` are no
+   longer manifest formats. folio reads only `project.yaml` and reports a
+   `project.toml` or `project.json` at the root as an error. git-std may keep
+   its three version engines: it is a generic version tool and does not check
+   the convention. Five repositories are to convert (listed below). The extension is
+   `.yaml`, not `.yml`: MarkSpec reads exactly `project.yaml`, and the six
+   repositories that use YAML already have that name.
+   Facts checked on 2027-01-01 in the local checkouts:
+   - Three driftsys tools read the manifest. MarkSpec reads only
+     `project.yaml` (`CONFIG_FILE_NAME` in
+     `packages/markspec/core/config/mod.ts`); it parses `name`, `version`,
+     `dependencies` and `references`, and rejects a key outside the
+     organization schema. folio reads the three formats and prefers
+     `project.toml` (`crates/repofolio-manifest/src/discover.rs`). git-std
+     reads and writes the `version` field in the three formats
+     (`crates/standard-version/src/project.rs`).
+   - No code that reads the manifest was found in prim, upskill, dock,
+     refhub, ci, metapowers or dashscene. The search covered Rust, TypeScript,
+     Kotlin, Python, Go, shell and `justfile` sources only.
+   - The schema is `project/v1.json` in `driftsys/schemas`.
+   - Repositories with `project.yaml`: ci, dock, markspec, metapowers, refhub,
+     repofolio. With `project.toml`: dashscene, folio, git-std, prim, schemas.
+     None uses `project.json`.
+4. Where does the convention text live? **Decided on 2027-01-01: decision
+   0002 is confirmed.** `driftsys/repofolio` is merged into `driftsys/folio`,
+   before any code of the reduced folio, because folio compiles the ecosystem
+   definitions and the templates into its binary (directions 6 and 9). The
+   `repofolio` checkout holds 11 uncommitted files with the current text of
+   the standard; they were not read. Commit them or set them aside knowingly
+   before the merge.
+5. What happens to the existing documents? **Decided on 2027-01-01:** see
+   "How to resume". `folio-plan.md` and `folio-roadmap.md` are archived, not
+   corrected line by line, because they describe another tool.
+6. How do `folio init` and `folio add` obtain the templates of the convention
+   repository (direction 9): compiled into the folio binary, or fetched at run
+   time? Linked to question 4: if the two repositories are consolidated
+   (decision 0002), the templates are in the repository that builds folio.
+   **Agreed on 2027-01-01: compiled into the binary, with preference to a
+   copy in the repository** (questions 2 and 7).
+7. Where does the knowledge of an ecosystem live at run time? **Agreed on
+   2027-01-01: an embedded default, with preference to the repository.** The
+   code of folio names no ecosystem. folio looks for the definition of an
+   ecosystem in the repository first, then in the definitions of the
+   convention that are compiled into the binary. `folio build` therefore works
+   in a repository with no preparation, and a repository that wants fixed
+   commands writes the definition locally. The maintainer's reason: this is
+   more progressive. Rejected: folio reads only the repository, which puts a
+   generated file in each repository (this weakens direction 3) and requires
+   each change of the convention to be applied again to each repository. This
+   also answers question 6 for the ecosystem definitions. The templates follow the same rule (agreed, question 2).
+8. What does `folio add` accept? **Agreed on 2027-01-01** (see question 2):
+   `folio add rust` refers to the definition embedded in folio, and
+   `folio add <link>` refers to an external definition. `add <link>` copies
+   the definition into the repository, and folio then reads it there
+   (direction 6). folio never fetches a definition when it runs a verb, so no
+   lock file is needed: the copy in the repository is the lock. A definition
+   holds commands that folio runs with `sh`, so a fetched definition is
+   third-party code, reviewable in the repository before any command runs. A
+   link is a local path or the git URL of one ecosystem directory. Not
+   decided: the directory of the repository that receives the copy.
 
 ## Alternatives considered
 
@@ -200,6 +379,29 @@ The maintainer reviews each element in turn, with its rationale. Status on
 
 ## How to resume
 
-Continue the review in "Review of what to drop" at element 3. For each element:
-state what it was, why to drop it, what is lost, when to reconsider, and a
-recommendation; then record the maintainer's decision in the table.
+The review of the 16 elements and of the open points is complete. Work agreed
+on 2027-01-01, in this order; none of it is started:
+
+1. Rewrite the repository `CLAUDE.md`, in its own pull request. It tells every
+   agent to follow `folio-plan.md` and `folio-roadmap.md`, which describe the
+   dropped direction, and it names `project.toml` as the manifest.
+2. Deal with the 11 uncommitted files of the `driftsys/repofolio` checkout,
+   then merge `driftsys/repofolio` into `driftsys/folio` (decision 0002).
+3. One documentation pull request in folio: move `folio-plan.md` and
+   `folio-roadmap.md` to `docs/archive/`, write a roadmap of one page (what
+   the reduced folio does, in which order, and what is set aside with the
+   condition to reconsider), and garden this draft into decision records with
+   the `sdd-gardening` skill.
+4. Convert every driftsys repository to `project.yaml` ("Follow-up work").
+5. Rewrite `docs/specification/folio-commands.md` from the decisions, when the
+   code of the verbs starts, not before.
+
+Still not decided:
+
+- The design points "prim and git-std" and "Language", and open question 1
+  (link prim or git-std as libraries).
+- The debt on tool versions ("Debts").
+- Directions 8 and 9 are recorded as proposed by the maintainer; the decisions
+  of 2027-01-01 build on them, but their details are not written.
+- The directory of a repository that receives the copy of an external
+  definition (open question 8).
