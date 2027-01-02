@@ -44,29 +44,22 @@ The upstream inventories below are historical planning inputs, not a fresh
 verification of sibling repositories. v0.1 remains structure-only; only the
 check/registry slice is implemented, not the full check+init milestone.
 
-## Upstream story reconciliation — 2026-12-30
+## Upstream story reconciliation — 2026-09-12
 
-Issue states and released binaries were checked on this date: prim 0.11.1,
-git-std 0.13.0 and upskill 0.11.0. The table supersedes the historical
-inventories' statements about missing stories and current blockers. "Released"
-means that the interface was run or the release assets were listed. It does not
-mean that every acceptance criterion was verified.
+GitHub tracking was checked across open and closed issues on this date.
+The mapping below supersedes the historical inventories' statements about
+missing stories and current blockers. It records issue status, not verified
+release conformance: each readiness story must identify the released version
+and tests satisfying its contract before Folio treats the dependency as met.
 
-| Tool / historical IDs | Tracking | Observed in the release | Folio gate |
-|---|---|---|---|
-| git-std A1, A2, C3, B2 | [#554](https://github.com/driftsys/git-std/issues/554) — closed 2026-11-18 | `bump --dry-run --format json` returns a versioned plan with a `plan_id`; `bump --expect-plan <id>` applies only that plan | v0.5 — released |
-| git-std G1, G4, B1, B3 | [#555](https://github.com/driftsys/git-std/issues/555) — closed 2026-11-18 | `registry --format json` | v0.6 — released |
-| git-std D1 | [#556](https://github.com/driftsys/git-std/issues/556) — closed 2026-11-18 | Checksums, Sigstore signatures, provenance and SPDX SBOMs | v0.9 — released |
-| prim F1; G1, A1, D2, F3 | [#54](https://github.com/driftsys/prim/issues/54) — open | Prebuilt binaries with checksums; JSON results; `fmt`/`fix --dry-run --format json` effect plans; explicit file lists | v0.2 — released, story not closed |
-| prim H1′ | [#198](https://github.com/driftsys/prim/issues/198) — open | `registry --format json` with a published JSON schema | v0.6 — released, story not closed |
-| prim F2 | [#55](https://github.com/driftsys/prim/issues/55) — open | Signatures, provenance and an SPDX SBOM | v0.9 — released, story not closed |
-| upskill U1, U2, U3 | No story found | `list --json` and `doctor --json`; no command named `install`, `status` or `registry` | v0.6 — **gap**, see [1.3](#13-upskill-checked-2026-12-30) |
-| upskill U4 | No story found | Prebuilt binaries with checksums; no signature, provenance or SBOM | v0.9 — **gap** |
-
-prim and git-std therefore no longer block a Folio milestone. Two open prim
-defects affect v0.2, because `folio fmt` would pass them on to each repository:
-[#254](https://github.com/driftsys/prim/issues/254) and
-[#255](https://github.com/driftsys/prim/issues/255).
+| Tool / historical IDs | Current tracking | Folio gate |
+|---|---|---|
+| git-std A1, A2, C3, B2 | [#554: versioned CLI contracts and plan/apply fidelity](https://github.com/driftsys/git-std/issues/554) — open | v0.5 |
+| git-std G1, G4, B1, B3 | [#555: registry and diagnostics](https://github.com/driftsys/git-std/issues/555) — open | v0.6 |
+| git-std D1 | [#556: release integrity, SBOM and provenance](https://github.com/driftsys/git-std/issues/556) — open | target v0.5; hard gate v0.9 |
+| prim F1; G1, A1, D2, F3 readiness | [#54: CLI contract readiness](https://github.com/driftsys/prim/issues/54) — updated, open | v0.2 |
+| prim H1′ | [#198: JSON diagnostic registry](https://github.com/driftsys/prim/issues/198) — open | v0.6 |
+| prim F2 | [#55: signed releases, SBOM and provenance](https://github.com/driftsys/prim/issues/55) — existing, open | target v0.5; hard gate v0.9 |
 
 Existing closed work is reused, not reopened: git-std
 [#48](https://github.com/driftsys/git-std/issues/48) (dry-run),
@@ -88,7 +81,7 @@ embedded Wasm host. It covers upstream readiness; the Folio facade, installer,
 walking, policy and final effect comparison remain Folio work. Upstream
 stories verify current interfaces and implement uncovered gaps, including
 effect-plan support for delegated mutations. No upstream code or release
-conformance was certified by this tracking update.
+conformance was certified by this tracking update. Upskill remains unverified.
 
 ## Integration architecture (rev. 2026-08-29)
 
@@ -135,14 +128,13 @@ below.
    prerequisite**, cosign+SBOM strongly preferred (target ≤ v0.5, hard
    deadline v0.9); (b) `bootstrap` shrinks to *git plumbing + install folio*;
    `folio bootstrap` ensures everything else — including git-std, then
-   `git std bootstrap`. One installer instead of one-and-a-half.
+   `git std hooks install`. One installer instead of one-and-a-half.
 6. **upskill = fourth orchestrated binary.** Same contract, no lib, no special
    case. upskill **owns the agent-layout map** (which agent reads which
    directory/format) and skill materialization; folio never hardcodes an agent
-   path. folio bootstrap installs the versions in the upskill lockfile (needs a
-   new upskill command, see U1), and folio drives `upskill doctor --json`
-   (check rules: declared ⇒ installed ⇒ consistent) and `upskill list
-   --json` (mcp/explain payload). Declaration lives in
+   path. folio drives `upskill install` (bootstrap), `upskill status
+   --format json` (check rules: declared ⇒ installed ⇒ current), `upskill
+   registry --format json` (mcp/explain payload). Declaration lives in
    upskill's own config file, not `project.toml` (per `config.<tool>`
    namespacing). Drift rule: **registries hold facts, MCP serves facts, skills
    hold procedure** — a skill is a thin pointer to the CLIs + MCP, never a
@@ -158,7 +150,7 @@ below.
    review attention, and strictness is review infrastructure. ADR note:
    "re-examined 2026-08-29 after the orchestration decision; holds."
 
-**The binaries are the product.** Git-fired hooks run `git std hook run`
+**The binaries are the product.** Git-fired hooks run `git std hooks run`
 (git is the caller); interactive `git std commit` stays a direct user command;
 agents shell-execute per the tool contract; and folio now consumes the very
 same front doors.
@@ -229,27 +221,22 @@ lists to the spawned binary; prim walks only standalone), D1 LSP, E3 —
 unchanged. **Deferred:** the library split re-enters *only* at folio v0.8 on
 measured LSP latency need.
 
-### 1.3 upskill (checked 2026-12-30)
+### 1.3 upskill (NEW — status unverified)
 
-Needed for folio v0.6. Checked against upskill 0.11.0:
+Needed for folio v0.6, all conditional on repo verification:
 
-- **U1 · Tool-contract conformance (P1, M) — partial.** `add` installs items,
-  `update` reinstalls the items recorded in the lockfile, and `doctor --json`
-  reports missing, modified and stale items with exit code 0 or 1. Gaps: `add`
-  has no `--dry-run`, `update --dry-run` has no JSON output, and no command
-  installs exactly the versions in the lockfile: `update` fetches the newest
-  version of a source without a pinned ref.
-- **U2 · Agent-layout map as data (P1, S) — partial.** `list --json` gives the
-  installed inventory, and `doctor --json` gives the support level per client
-  and item kind. Gap: no command gives the directories of each client.
-- **U3 · Declaration file (P1, S) — open question.** `.upskill-lock.json`
-  records what is installed. No separate declaration file was found, so it is
-  not decided whether the lockfile is the declaration.
-- **U4 · Prebuilt release assets + checksums (P0, S) — released.** Signatures,
-  provenance and an SBOM are still missing (v0.9 gate).
+- **U1 · Tool-contract conformance (P1, M).** `install` (with dry-run plan),
+  `status --format json`, stable codes, exit contract.
+- **U2 · Agent-layout map as data (P1, S).** `upskill registry --format json`:
+  known agents → directories/formats, installed-skill inventory.
+- **U3 · Declaration file (P1, S).** upskill-owned config declaring the
+  repo's skills; folio's check rule is only declared ⇒ installed ⇒ current.
+- **U4 · Prebuilt release assets + checksums (P0, S).** Same installer
+  prerequisite as prim F3.
 
-Items install from git repositories, with an optional pinned ref
-(`owner/repo@ref`).
+**Verification required:** current CLI surface, manifest/install model, and
+whether skills install from git-hosted packages — confirm against
+`driftsys/upskill` before writing the spec paragraph.
 
 ### 1.4 Cross-cutting
 
@@ -311,7 +298,7 @@ The first release that *spawns* tools is the release that *installs* them:
   fails-fast with manual-fetch instructions. (Bundle/mirror deferred to v0.9.)
 - **`folio doctor`:** lock vs cache vs default toolset vs PATH-skew — the
   scattered skew ACs get their home. **`folio bootstrap`** re-shaped per
-  consequence 5b (ensures git-std; runs `git std bootstrap`).
+  consequence 5b (ensures git-std; runs `git std hooks install`).
 - **`fmt` / `lint` / `fix`:** `repofolio-fmt` spawns pinned prim (batch file
   lists, one spawn per verb); shell tier shfmt/shellcheck; aggregated report,
   upstream codes passed through. Delegated `check` adds ecosystem validity
@@ -341,8 +328,7 @@ execution and failed-run reporting verified before claiming runner completion.
 - `folio version` reads the project version; `folio version bump` mutates it
   (`--dry-run` emits the effect plan). `folio --version` identifies the CLI.
 - `repofolio-release` drives the pinned `git-std` binary: `git std bump --dry-run
-  --format json` → present `BumpPlan` → approve → `git std bump
-  --expect-plan <id>` → **verify
+  --format json` → present `BumpPlan` → approve → `git std bump` → **verify
   actuals against plan** (fidelity AC from B2). Single-version mode pinned by
   config folio writes/validates. `hooks`: generate/validate files + shims;
   runtime stays the git-fired binary.
@@ -361,10 +347,10 @@ tag, one changelog; a divergent plan/apply is caught by the fidelity check.
   dumps, cached per repo.
 - **`folio explain <code>`** across the suite, from the same dumps.
 - **Skills governance:** spec agent-layer paragraph live; `check` rules
-  declared ⇒ installed ⇒ consistent via `upskill doctor --json`.
+  declared ⇒ installed ⇒ current via `upskill status`.
 
 **Pull upstream first:** git-std **G1 + G4 + B3**, prim **B1 + H1′**,
-upskill **U1–U3** (gaps listed in 1.3).
+upskill **U1–U3** (post-verification).
 **Exit:** an agent completes a governed release (check → fmt → plan →
 human approve → apply) via MCP guidance + shell execution only.
 
@@ -387,7 +373,7 @@ lockstep.
 | v0.2 tools+hygiene | **F3(P0)**, G1, A1, D2 | — (assets ✓) | — |
 | v0.3 runner | — | — (grammar gate) | — |
 | v0.5 version+hooks | — | A1, A2, C3(JSON), B2 | — |
-| v0.6 knowledge | B1, H1′ | G1, G4, B3 | U1–U3 (gaps in 1.3) |
+| v0.6 knowledge | B1, H1′ | G1, G4, B3 | U1–U3 (verify first) |
 | v0.9 hardening | F2 | D1 | U4 |
 
 ### Suggested first slice (~2–3 weeks)
@@ -396,17 +382,17 @@ lockstep.
    JSON/asset inventory spike, install-docs reconciliation.
 2. **`folio check` walking skeleton** — vertical slice to green/red on
    fixtures with JSON output.
-3. In parallel: the **upskill gaps** in 1.3. prim F3 (prebuilts + checksums)
-   is released.
+3. In parallel: **prim F3** (prebuilts + checksums — now the critical-path
+   upstream item, replacing the deleted H1) and **verify upskill** (1.3).
 
 ## Verification follow-ups
 
 1. JSON-surface inventory results per tool vs contract (M0 spike) — becomes
    the upstream work order.
-2. Release-asset/checksum matrix: prim F3 and upskill U4 are released; confirm
+2. Release-asset/checksum matrix: prim F3 delivery; upskill U4; confirm
    shfmt/shellcheck/actionlint asset naming is stable enough to pin.
-3. upskill ground truth: checked 2026-12-30, see 1.3. The open gaps still gate
-   the spec agent-layer paragraph.
+3. upskill ground truth: CLI surface, install model, git-hosted skill
+   packages (gates 1.3 and the spec agent-layer paragraph).
 4. Plan/apply fidelity mechanism on `git std bump` (B2 AC) — folio-side diff
    vs git-std-side guarantee; settle the split.
 5. Foliofile grammar review points closed before any M3 code.
