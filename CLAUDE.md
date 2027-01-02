@@ -1,131 +1,69 @@
 # CLAUDE.md — folio
 
-Read `docs/planning/folio-plan.md` and `docs/planning/folio-roadmap.md` in full
-before writing code. This file is a pointer + a condensed cheat sheet, not a
-replacement for them. If anything below conflicts with the plan/roadmap, the
-plan/roadmap win — this file may lag.
+## What this repository is
 
-## What this repo is
+`folio` is the command-line tool of the Repofolio convention. It is part of
+the `driftsys` organization, with `git-std`, `prim`, `upskill`, `dock` and
+`schemas`. The text of the convention is still in the separate
+`driftsys/repofolio` repository. Decision
+`docs/decisions/0002-consolidate-repofolio-and-folio-repositories.md` merges
+that repository into this one; the merge is not done.
 
-`folio` — the reference CLI implementation of the **Repofolio standard**
-(a tool-agnostic spec that lives in the separate `driftsys/repofolio` repo).
-Part of the `driftsys` org, alongside `git-std`, `prim`, `upskill`, `dock`,
-`schemas`, and `repofolio`.
+## The direction changed on 2027-01-01
 
-**Repo split (decided 2026-08-29, second pass) — superseded 2026-09-06:**
-`repofolio` was to hold the spec markdown, published schema, and the
-normative `tests/fixtures/` (compliant/partial/empty — language-agnostic,
-not folio-specific), with this repo holding the CLI, its own crate tests,
-and the Foliofile diagnostic corpus (v0.3+). This split was reversed on
-2026-09-06: `driftsys/repofolio` and `driftsys/folio` are now decided to
-consolidate into one repository, reinstating ADR 0003
-(`standard-and-cli-same-repo`) from `driftsys/repofolio`'s own `docs/adr/`.
-See `docs/decisions/0002-consolidate-repofolio-and-folio-repositories.md`.
-The physical merge has not happened yet, so this repo and
-`driftsys/repofolio` remain separate checkouts today; the open question
-about pinning `repofolio`'s fixtures by submodule or vendoring script is
-moot once the merge lands, since the fixtures will live in this repository
-directly.
+The maintainer reduced the scope of folio to a short layout convention and a
+thin tool. The decisions are in
+`docs/wip/2026-12-31-reduced-convention-draft.md`.
 
-## Non-negotiable architecture decisions
+- Read `docs/wip/2026-12-31-reduced-convention-draft.md` in full before you
+  write code or documentation.
+- Treat `docs/planning/folio-plan.md`, `docs/planning/folio-roadmap.md` and
+  `docs/specification/folio-commands.md` as history. They describe the
+  earlier, larger scope, and the draft takes precedence over them.
+- Implement only what the draft states as agreed or decided. Ask the
+  maintainer about anything else in it: a proposal, a recommendation, an open
+  point, or an item with no such statement.
+- When a task asks for a feature that the draft marks as dropped, rejected,
+  set aside or out of scope, in any of its sections, stop and ask the
+  maintainer before you write code. "Review of what to drop" is the main list.
+- When the draft does not answer a design question, stop and ask the
+  maintainer.
 
-1. **Binary orchestration, not crate linking.** folio invokes pinned tool
-   binaries (git-std, prim, upskill, shfmt, shellcheck, rustfmt, …) via their
-   CLIs and consumes `--format json` — the same contract agents and CI use.
-   **Do not** add git-std/prim/upskill as Cargo dependencies to link their
-   Rust APIs. The only sanctioned exception is a possible `prim-core` link
-   inside a future LSP (v0.8), decided on measured latency, not now.
-2. **Sync only, everywhere except `mcp`.** No tokio in `repofolio-core`,
-   `repofolio-manifest`, `repofolio-templates`, `repofolio-tools`, `repofolio-fmt`,
-   `repofolio-release`, or `repofolio`'s non-mcp paths. Async is confined to the
-   future `folio mcp` subcommand (rmcp), feature-gated.
-3. **Plan/apply for every mutating verb.** Any verb that changes state must
-   support a dry-run that emits a JSON plan, and applying an unchanged plan
-   must produce exactly the stated effects. `folio version` verifies this by
-   diffing actual git-std output against the plan it approved.
-4. **Facades own policy, tools stay ignorant.** `repofolio-fmt` wraps `prim` via
-   `Command` + JSON; `repofolio-release` wraps `git-std` the same way. Policy
-   (single-version mode, `FOLIO-` code mapping, walking boundary) lives in
-   these facade crates, not upstream.
-5. **folio owns repo walking.** Facades pass explicit file lists to spawned
-   tools; tools don't walk on folio's behalf.
-6. **Tool contract, 5 clauses** — every orchestrated tool must eventually
-   have: stable diagnostic codes, `--format json`/SARIF on check verbs,
-   dry-run/plan JSON on mutating verbs, a `<tool> registry --format json`
-   dump, and installable per-platform release assets + checksums. folio
-   itself must meet this contract from v0.1 onward (dogfooding it is the
-   point).
-7. **No shims, no PATH mutation.** `folio tools` invokes everything by
-   absolute path from `~/.cache/folio/tools/<name>/<version>/<target>/`.
+## What exists today
 
-## Workspace layout
-
-Note: `repofolio` names both the sibling spec repo (see "Repo split" above)
-and, since 2026-09-06, the front-end **crate** below. The crate took the bare
-name because `folio` and `folio-cli` are both taken on crates.io. The
-ambiguity resolves once the two repos consolidate, at which point one repo,
-one headline crate and the `folio` binary all line up.
-
-```
+```text
 crates/
-  repofolio           — bin `folio`, thin clap front-end, no business logic
-  repofolio-core      — check engine, scoring, FOLIO- rule registry
-  repofolio-manifest  — parse project.toml (+yaml/json), bundled-schema validation
-  repofolio-templates — handlebars ecosystem scaffolding, managed sections
-  repofolio-tools     — installer: resolve/fetch/verify/cache/invoke pinned tools
-  repofolio-fmt       — facade: spawns prim + shfmt/shellcheck
-  repofolio-release   — facade: spawns git-std (version/changelog/hooks)
+  repofolio           — bin `folio`, clap front-end, no business logic
+  repofolio-core      — check engine, rule registry with `FOLIO-` codes, report
+  repofolio-manifest  — manifest discovery, parsing, bundled-schema validation
+  repofolio-templates — empty; planned home of `init` and `add`
+  repofolio-fmt       — empty; to remove
+  repofolio-release   — empty; to remove
+  repofolio-tools     — empty; to remove
 ```
 
-`repofolio-task` (Foliofile runner, v0.3) and `repofolio-mcp`-shaped code (v0.6) are
-not yet scaffolded — add them when their milestone starts, per the roadmap.
+- Two commands are implemented: `folio check [--format json]` and
+  `folio registry --format json`.
+- Code comments, the help text of `folio registry`, and the documents
+  `docs/specification/folio-registry.md` and `docs/specification/folio-commands.md`
+  cite the "architecture decisions" or the "tool contract" of an earlier
+  version of this file. That version no longer exists, and these texts are not
+  updated yet.
+- The code reads `project.toml`, `project.yaml` and `project.json`, in that
+  order. The draft decides that `project.yaml` becomes the only manifest; this
+  change is not made, and this repository still has a `project.toml`.
+- The branch `feat/core-rust-init` holds an unmerged `folio init`. Use it as a
+  source to read, and base new `init` work on `main`.
 
-## Milestone you are almost certainly working on: M1 / v0.1 "check + init"
+## Rules for code
 
-Zero upstream dependencies. Scope, in order:
-
-1. `repofolio-manifest`: parse `project.toml` (toml first; yaml/json can follow),
-   validate against a **bundled** copy of the schema (never fetched at
-   runtime — see `docs/planning/folio-plan.md` verification follow-up #6 on
-   keeping the bundled copy in parity with the published one).
-2. `repofolio-core`: core-layer MUST/SHOULD/MAY rules, ecosystem-marker
-   detection, a `FOLIO-xxx` code per rule, a `Report` type that serializes
-   cleanly to the tool-contract JSON shape.
-3. `repofolio`: `folio check [--format json]` wired end to end. `folio init`
-   / `folio add <ecosystem>` come after `check` has a vertical slice — don't
-   parallelize these inside one session.
-4. Fixtures: reuse `tests/fixtures/` (compliant / partial / empty) from the
-   existing repofolio repo if present; otherwise create minimal ones first.
-5. **Dogfood gate for this milestone:** `folio check` should run against
-   this very repo and against a local checkout of `git-std` before the
-   milestone is called done.
-
-Do not start `repofolio-tools`, `repofolio-fmt`, or `repofolio-release` work yet — they
-belong to v0.2 and v0.5 and depend on upstream stories (prim F3, git-std C3)
-that may not be done. Check `docs/planning/folio-plan.md` Part 1 before
-touching either.
-
-## Conventions
-
-- Conventional Commits (this repo will eventually dogfood git-std itself
-  once v0.5 lands; until then, just follow the convention by hand).
-- `cargo clippy --workspace -- -D warnings` and `cargo fmt --check` must be
-  clean before any commit — treat clippy as your primary iteration signal,
-  not an afterthought.
-- Every new public function in a lib crate gets a doc comment stating which
-  plan/roadmap phase it belongs to, if non-obvious.
-- When a design question isn't answered in the two planning docs, stop and
-  ask rather than guessing — several boundary questions (walking ownership,
-  version-file detection split) are noted as "decided" in the plan; don't
-  re-litigate them silently.
-
-## Do not
-
-- Add `standard-version`, `standard-changelog`, `standard-githooks`,
-  `standard-commit`, or any `prim-*` crate as a dependency anywhere in this
-  workspace. If you think you need one, re-read Integration architecture
-  decision #1 in `folio-plan.md` first.
-- Introduce `curl | sh` install flows for anything `folio tools` is meant to
-  manage.
-- Add new top-level `project.toml` fields for tool-specific config — those
-  live under `config.<tool>` (see the manifest namespacing principle).
+- Add the knowledge of an ecosystem or of a tool as data: an ecosystem
+  definition, a template or a `folio.toml` entry. New code has no branch on
+  an ecosystem name or a tool name.
+- Keep every crate synchronous.
+- Use `prim` and `git-std` only through data: a command table, a scaffolding
+  step or a file that the scaffolding writes. The Cargo dependencies of this
+  workspace stay free of `prim-*` and `standard-*` crates.
+- Run `cargo clippy --workspace -- -D warnings` and `cargo fmt --check` before
+  each commit, and fix what they report.
+- Write commit messages as Conventional Commits.
