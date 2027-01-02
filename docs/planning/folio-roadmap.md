@@ -103,7 +103,7 @@ contract (codes · JSON · exit semantics) holds from this release onward.
 - **`doctor`:** lock vs cache vs default toolset vs PATH-skew (standalone
   prim vs pinned prim). **`bootstrap`** shrinks upstream: repo script does
   git plumbing + installs folio; `folio bootstrap` ensures everything else —
-  including git-std, then `git std bootstrap`.
+  including git-std, then `git std hooks install`.
 - **`fmt`/`lint`/`fix`:** `repofolio-fmt` spawns the pinned `prim` binary (batch
   file lists, one spawn per verb, JSON in/out); shell tier shfmt + shellcheck;
   aggregated report, upstream codes passed through.
@@ -184,7 +184,7 @@ golden tests old-layout → current.
 - `folio version` reads the project version; `folio --version` identifies the
   executable. `folio version bump [--dry-run]` owns the mutation workflow.
 - Choreography: `git std bump --dry-run --format json` → present `BumpPlan` →
-  human approve → `git std bump --expect-plan <id>` → **verify actual effects against the plan**
+  human approve → `git std bump` → **verify actual effects against the plan**
   (fidelity check; loud failure on divergence).
 - `hooks` generates/validates files + shims; the git-fired runtime stays the
   `git-std` binary.
@@ -209,14 +209,13 @@ injected plan/apply divergence is caught by the fidelity check.
 - `explain <code>` — human/agent explanation for any diagnostic code across
   the suite, from the same dumps.
 - **Skills governance:** spec agent-layer paragraph (`.agents/skills/`,
-  SHOULD) live; `folio bootstrap` installs the versions in the upskill lockfile
-  (needs a new upskill command, U1); `folio check` rules
-  declared ⇒ installed ⇒ consistent via `upskill doctor --json`. upskill
+  SHOULD) live; `folio bootstrap` runs `upskill install`; `folio check` rules
+  declared ⇒ installed ⇒ current via `upskill status --format json`. upskill
   owns the agent-layout map; folio never hardcodes an agent path.
 
 **Upstream deps:** git-std **G1 + G4 + B3**, prim **B1 + H1′**, upskill
-**U1–U3** (contract conformance, registry dump, declaration file — gaps
-listed in [the plan](folio-plan.md#13-upskill-checked-2026-12-30)).
+**U1–U3** (contract conformance, registry dump, declaration file — all
+pending repo verification).
 **Exit criteria:** an agent session completes a full governed release
 (check → fmt → version bump plan → human approve → apply) driven purely by MCP
 guidance + shell execution, with the repo's skills installed by folio.
@@ -293,9 +292,9 @@ green `doctor`; every orchestrated tool verifies signature + checksum.
 ## Dependency ladder (condensed)
 
 Historical backlog IDs below map to live GitHub stories in the
-[2026-12-30 upstream reconciliation](folio-plan.md#upstream-story-reconciliation--2026-12-30).
-Use that dated inventory for tracking. The prim and git-std prerequisites are
-released; the remaining gaps are in upskill.
+[2026-09-12 upstream reconciliation](folio-plan.md#upstream-story-reconciliation--2026-09-12).
+Use that dated inventory for tracking; several original prerequisites already
+have closed issues, while released-contract verification remains open.
 
 | folio | pulls first |
 |---|---|
