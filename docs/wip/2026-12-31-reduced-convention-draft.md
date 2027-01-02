@@ -243,6 +243,38 @@ The maintainer reviews each element in turn, with its rationale. Status on
 
 ## Debts
 
+**Decided on 2027-01-02 for the tool versions:** keep the minimum version for
+now, and use mise when a repository needs it. folio knows neither git-std nor
+any other tool; the choice of tools stays in the templates of the convention
+and in each repository. The debt stays open: tool versions are not locked.
+
+- The minimum version is the current model: the `bootstrap` script names a
+  minimum version and installs the latest release when the installed version
+  is lower. `git std init` writes this script and records its own version in
+  it (`crates/git-std/src/cli/init/bootstrap.rs`), so the convention has no
+  competing template for `bootstrap`.
+- Neither git-std nor prim can select a version per repository or keep
+  several versions side by side (searched in both checkouts on 2027-01-02).
+  git-std has a self-update command; none was found in prim.
+- A minimum version is an honest requirement for git-std. It is fragile for
+  prim: a formatter release that changes a rule makes the CI of every
+  repository fail with no change in the repository.
+- Condition to adopt mise in a repository: a prim format change that breaks
+  repositories that cannot be updated together, or a project outside driftsys
+  that needs a stable CI. The trial below shows that mise works with the
+  releases of both tools.
+- With mise, the version that a command gets depends on how the command is
+  started: a shell with mise activated gets the version of the repository; a
+  git hook, an editor or a CI job gets it only through `mise exec` or the
+  shims (read in the mise documentation on 2027-01-02).
+- Rejected: Nix. It locks the whole dependency closure and always applies its
+  lock, but each tool needs a Nix package, the installation is heavy, and it
+  has no native Windows support (from the assistant's knowledge, not
+  verified).
+
+The notes below are the material for this decision.
+
+
 - **Tool versions are not locked.** Today the CI of git-std, prim and upskill
   installs `just`, prim and git-std with no version. Options noted: lock
   nothing; lock in a CI image or a shared action; lock per repository with a
@@ -297,6 +329,53 @@ The maintainer reviews each element in turn, with its rationale. Status on
     `bootstrap` becomes a short script that checks that mise is present and
     runs `mise install --locked`. Cost: mise is a third-party dependency for
     every contributor and every CI job, and it must itself be installed.
+- **Trial of mise on 2027-01-02, in a temporary directory, with git-std
+  0.14.0 and prim 0.11.1.** Result: it works. mise 2027.1.0 on macOS arm64,
+  with no GitHub token.
+  - The `github:driftsys/git-std` and `github:driftsys/prim` entries needed no
+    adaptation; mise recognized the release archives of both tools.
+  - `mise install` installed both tools and wrote `mise.lock` with a checksum
+    and a URL for seven platforms (Linux arm64 and x64, each also as musl;
+    macOS arm64 and x64; Windows x64). The checksums match the `.sha256` files
+    of the releases.
+  - `mise install --locked` reinstalled the same versions (5.7 s with empty
+    caches). With a version in `mise.toml` that the lock does not hold, it
+    exits 1. With one corrupted checksum in the lock, it exits 1 with a
+    checksum mismatch.
+  - Without `--locked` the lock is not enforced: `mise exec` installed the
+    other version, rewrote `mise.lock` and exited 0. CI must therefore use
+    `--locked` (or `MISE_LOCKED=1`; not tested with `exec`).
+  - Not tested: Linux and Windows machines, GitLab CI, Renovate, and whether a
+    locked install verifies the attestations again or only the checksum.
+  - mise contacted `mise-versions.jdx.dev`, a service of the mise project, for
+    release metadata.
+- **Several definitions that each add tools.** Asked by the maintainer on
+  2027-01-02. `folio init` and each `folio add` may need tools, and rule 1 of
+  `init` forbids changing a file that exists. Proposed by the assistant, not
+  decided: each definition writes its own fragment file, and no definition
+  edits a shared file. mise supports this (read in its documentation on
+  2027-01-02, not tested): it loads `.config/mise/conf.d/*.toml` in
+  alphabetical order, and the files of a `conf.d/` directory share one
+  lockfile in the parent directory. The core templates would write
+  `.config/mise/conf.d/core.toml` and the Rust definition
+  `.config/mise/conf.d/rust.toml`. Rejected by the assistant: an
+  initialization script in the definition that folio runs, because folio would
+  then run third-party code during `init`, which is no longer offline and no
+  longer limited to writing missing files. Where a target tool has no fragment
+  directory (for example `.gitignore`), folio prints the lines to add.
+
+## Found on 2027-01-02, not decided
+
+- **`folio registry --format json` exists on `main`.** It was added for the
+  tool contract of the earlier plan. It was not one of the 16 elements.
+- **Form of a command entry.** The existing `Commands` type of
+  `repofolio-core` nests a verb, then a build type, then a command
+  (`commands.build.debug = "cargo build"`). The examples of this draft are
+  flat (`bench = "cargo bench"`). One form is to choose when the code of the
+  verbs starts.
+- **Four code comments cite numbered "architecture decisions" of the earlier
+  `CLAUDE.md`**, in `repofolio-core/src/registry.rs`, `repofolio/src/main.rs`
+  and `repofolio/tests/no_async_runtime.rs`.
 
 ## Follow-up work
 
