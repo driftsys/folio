@@ -180,7 +180,7 @@ dropped; it was already lost when `rust::build` became a recipe name, because
 | Shell for commands | **Agreed** | The `sh` of the system (option A). Rejected: an embedded shell (`deno_task_shell`), a large dependency that covers part of the shell syntax; and no shell at all, which forbids pipes and `&&`. |
 | Form of the override file | **Agreed** | A table of commands in TOML, in the file `folio.toml`, in place of the `just`-like grammar. It has the same form as the `[commands]` table of an ecosystem definition, so folio has one mechanism. Three rules: a value is one command, or a list of commands that run in order and stop at the first failure; `folio::<verb>` in a list calls the default command; arguments after `--` go to the last command. Rejected: the `just`-like grammar, which needs its own parser, a corrected specification and the language server that element 6 set aside. Measured on 2027-01-01 in the 11 driftsys justfiles (approximate count by text patterns): 9 use dependencies between recipes, 6 use conditions or interpolation, 3 use recipe parameters; most of these recipes are the standard verbs, which become defaults. |
 | File format | **Agreed for the manifest**; proposed for the rest | YAML for the organization manifest (`project.yaml` only, agreed on 2027-01-01); TOML for the files of folio (ecosystem definitions, override file); JSON for machine output. |
-| prim and git-std | Proposed | Three independent tools with no special contract. prim is a command of the table (`fmt = "prim fmt"`), like `cargo`. folio does not call git-std; the git-std hooks call `folio fmt` and `folio check`. |
+| prim and git-std | **Agreed** | Three independent tools with no special contract (agreed on 2027-01-01). prim is a command of the table (`fmt = "prim fmt"`), like `cargo`. folio does not call git-std; the git-std hooks call `folio fmt` and `folio check`, and version bumps are made with git-std directly, so `folio version` is dropped. The convention, not the code of folio, chooses prim and git-std: through the command table and through the files that `folio init` writes. Rejected: linking `prim-fmt` or the `standard-*` crates, which would be the only tool named in the code and would need the parts of prim that are not in `prim-fmt`; and the orchestration of pinned binaries, which needs the installer dropped in element 1. The crates `repofolio-fmt`, `repofolio-release` and `repofolio-tools` hold 2 lines each and are to remove. Lost: one coherent release of the three tools, diagnostics unified under `FOLIO-` codes, and the use by folio of the effect plans and conformance tests built in prim and git-std. |
 | Language | Proposed | Rust stays. |
 
 Sketch of `folio.toml` (key names not defined yet):
@@ -247,6 +247,56 @@ The maintainer reviews each element in turn, with its rationale. Status on
   installs `just`, prim and git-std with no version. Options noted: lock
   nothing; lock in a CI image or a shared action; lock per repository with a
   tool manager.
+- **Proposed by the maintainer on 2027-01-01, not detailed:** the templates
+  may carry the installation of tools. `folio init` and `folio add` write
+  files that install or declare the tools of the convention, so the
+  convention, not the code of folio, chooses prim and git-std. This can hold
+  the version lock: the written file names a version for each tool. Points
+  raised by the assistant, not agreed: the file must name a version and a
+  checksum, because the review found that `bootstrap` and `runw` installed
+  software with neither (finding 2); a configuration file of an existing tool
+  manager meets this with less text than an installation script; folio writes
+  the file and does not run the installation; and a file already created is
+  never updated by folio (rule 1 of `init`), so a later version change is made
+  by hand, by a skill or by a dependency-update tool.
+- **Form of the tools file, asked by the maintainer on 2027-01-01, not
+  decided:** a `bootstrap` script at the root of the repository, written from
+  a template. Facts checked on that date: 9 of 12 driftsys repositories
+  already have a `bootstrap` script of 34 to 138 lines (ci, dock, git-std,
+  markspec, metapowers, prim, repofolio, schemas, upskill); dashscene, folio
+  and refhub have none. The git-std copy names a minimum version
+  (`MIN_VERSION`), installs the latest release when the installed version is
+  lower, and verifies the download against the checksum file of that release.
+  Two weaknesses: a minimum is not a lock, because two machines can install
+  different versions; and the checksum comes from the same release as the
+  binary, so it detects a corrupted download, not a replaced release. The
+  git-std and prim copies differ by 15 diff lines, so about 100 lines are
+  repeated in each repository.
+- **Alternative to the `bootstrap` script: the file of a tool manager.**
+  Compared on 2027-01-01 from the official documentation; nothing was run.
+  Five criteria: an exact version per tool; a checksum per platform in a lock
+  file that a tool generates; the same file locally and in CI; automatic
+  update proposals; installation from the GitHub releases of any repository.
+  - mise (`mise.toml`, `mise.lock`): meets the five. A tool is declared as
+    `"github:OWNER/tool" = "1.2.3"`; `mise lock` writes the URL and the
+    checksum per platform; CI runs `mise install --locked`. Renovate updates
+    both files; Dependabot does not support mise. CI on GitHub uses
+    `jdx/mise-action`; on GitLab mise is installed by the job. Windows is
+    supported.
+  - aqua (`aqua.yaml`, `aqua-checksums.json`): meets the five, with more
+    files: a repository outside the standard registry needs a local
+    `registry.yaml` and a policy file, and the checksum update on a Renovate
+    pull request needs a separate workflow.
+  - cargo-binstall: an exact version, but no lock per platform and no
+    declarative file found; it resolves crates, not arbitrary release assets.
+  - Nix or devbox: a reproducible environment with a lock, at the cost of
+    installing Nix and packaging each binary.
+  - No driftsys repository has a `mise.toml` or a `.tool-versions` file today.
+  - Recommended by the assistant, not decided: `folio init` writes a
+    `mise.toml` with exact versions, the repository commits `mise.lock`, and
+    `bootstrap` becomes a short script that checks that mise is present and
+    runs `mise install --locked`. Cost: mise is a third-party dependency for
+    every contributor and every CI job, and it must itself be installed.
 
 ## Follow-up work
 
@@ -267,11 +317,11 @@ The maintainer reviews each element in turn, with its rationale. Status on
 
 ## Open questions
 
-1. **Link prim or git-std as libraries?** Left open on 2027-01-01. Facts:
-   `prim-fmt` 0.11.1 and the four `standard-*` crates 0.13.0 are published on
-   crates.io. `prim-fmt` holds only the formatting engine; file discovery,
-   `.editorconfig`, `.primignore` and lint policy are in the `prim` program.
-   Linking would reverse architecture decision 1 of `folio-plan.md`.
+1. **Link prim or git-std as libraries?** **Decided on 2027-01-01: no**; see
+   "prim and git-std" in "Design points". Facts: `prim-fmt` 0.11.1 and the
+   four `standard-*` crates 0.13.0 are published on crates.io. `prim-fmt`
+   holds only the formatting engine; file discovery, `.editorconfig`,
+   `.primignore` and lint policy are in the `prim` program.
 2. What is the reduced scope of `folio init` and `folio add`? **Agreed on
    2027-01-01.**
    - `folio init` writes the missing core files: `project.yaml`, `README.md`,
