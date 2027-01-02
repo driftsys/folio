@@ -20,9 +20,12 @@ thin tool. The decisions are in
 - Treat `docs/planning/folio-plan.md`, `docs/planning/folio-roadmap.md` and
   `docs/specification/folio-commands.md` as history. They describe the
   earlier, larger scope, and the draft takes precedence over them.
-- When a task asks for a feature that the draft marks as dropped or set aside,
-  stop and ask the maintainer before you write code. The section "Review of
-  what to drop" of the draft lists these features.
+- The draft labels each item as agreed, decided or proposed. Implement only
+  what it labels agreed or decided, and ask the maintainer about a proposal.
+- When a task asks for a feature that the draft marks as dropped, rejected or
+  set aside, stop and ask the maintainer before you write code. The sections
+  "Review of what to drop" and "Design points" of the draft name these
+  features.
 - When the draft does not answer a design question, stop and ask the
   maintainer.
 
@@ -41,10 +44,11 @@ crates/
 
 - Two commands are implemented: `folio check [--format json]` and
   `folio registry --format json`.
-- Four code comments cite numbered "architecture decisions" of an earlier
-  version of this file (`repofolio-core/src/registry.rs`,
-  `repofolio/src/main.rs`, `repofolio/tests/no_async_runtime.rs`). Those
-  numbers no longer exist; the comments are not updated yet.
+- Code comments, the help text of `folio registry`, and the documents
+  `docs/specification/folio-registry.md` and `docs/specification/folio-commands.md`
+  cite numbered "architecture decisions" of an earlier version of this file.
+  Those numbers no longer exist, and these texts are not updated yet. List
+  them with `git grep -n "architecture decision"`.
 - The code reads `project.toml`, `project.yaml` and `project.json`, in that
   order. The draft decides that `project.yaml` becomes the only manifest; this
   change is not made, and this repository still has a `project.toml`.
@@ -57,9 +61,9 @@ crates/
   definition, a template or a `folio.toml` entry. New code has no branch on
   an ecosystem name or a tool name.
 - Keep every crate synchronous.
-- Use `prim` and `git-std` only as commands that a command table names. The
-  Cargo dependencies of this workspace stay free of `prim-*` and `standard-*`
-  crates.
+- Use `prim` and `git-std` only through data: a command table, a scaffolding
+  step or a file that the scaffolding writes. The Cargo dependencies of this
+  workspace stay free of `prim-*` and `standard-*` crates.
 - Run `cargo clippy --workspace -- -D warnings` and `cargo fmt --check` before
   each commit, and fix what they report.
 - Write commit messages as Conventional Commits.
