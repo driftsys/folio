@@ -20,12 +20,12 @@ thin tool. The decisions are in
 - Treat `docs/planning/folio-plan.md`, `docs/planning/folio-roadmap.md` and
   `docs/specification/folio-commands.md` as history. They describe the
   earlier, larger scope, and the draft takes precedence over them.
-- The draft labels each item as agreed, decided or proposed. Implement only
-  what it labels agreed or decided, and ask the maintainer about a proposal.
-- When a task asks for a feature that the draft marks as dropped, rejected or
-  set aside, stop and ask the maintainer before you write code. The sections
-  "Review of what to drop" and "Design points" of the draft name these
-  features.
+- Implement only what the draft states as agreed or decided. Ask the
+  maintainer about anything else in it: a proposal, a recommendation, an open
+  point, or an item with no such statement.
+- When a task asks for a feature that the draft marks as dropped, rejected,
+  set aside or out of scope, in any of its sections, stop and ask the
+  maintainer before you write code. "Review of what to drop" is the main list.
 - When the draft does not answer a design question, stop and ask the
   maintainer.
 
@@ -46,9 +46,9 @@ crates/
   `folio registry --format json`.
 - Code comments, the help text of `folio registry`, and the documents
   `docs/specification/folio-registry.md` and `docs/specification/folio-commands.md`
-  cite numbered "architecture decisions" of an earlier version of this file.
-  Those numbers no longer exist, and these texts are not updated yet. List
-  them with `git grep -n "architecture decision"`.
+  cite the "architecture decisions" or the "tool contract" of an earlier
+  version of this file. That version no longer exists, and these texts are not
+  updated yet.
 - The code reads `project.toml`, `project.yaml` and `project.json`, in that
   order. The draft decides that `project.yaml` becomes the only manifest; this
   change is not made, and this repository still has a `project.toml`.
