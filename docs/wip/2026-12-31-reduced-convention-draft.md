@@ -234,7 +234,7 @@ The maintainer reviews each element in turn, with its rationale. Status on
 | 8 | Forge check (`forge check`) | **Decided: drop** | It verifies a remote state, not a checkout, and needs network access and tokens. Reconsider as a separate tool or a skill that calls `gh`. |
 | 9 | `migrate` and `self-update` | **Decided: set aside, both** | `migrate` has nothing to migrate until the reduced convention has two published versions, and a layout migration is a procedure that a skill carries (direction 8). `self-update` repeats the work of `cargo install` or a package manager. Reconsider `migrate` at the first incompatible version of the convention that affects several repositories. |
 | 10 | folio driving upskill | **Decided: drop** | upskill moved to plugins and a `upskill.toml` manifest, and the integration depended on the installer dropped in element 1. The relation is reversed: upskill packs the skills of the convention, and folio knows nothing about upskill. |
-| 11 | `folio init` (branch `feat/core-rust-init`, 13 commits, about 10,000 lines added, last commit 2026-09-14, not merged) | **Decided: change direction; the current `init` is too large** | The current implementation is too large and is not merged as it is. The reduced scope is agreed: `init` and `add` write only missing files and never change an existing file, with no managed sections and no lock file (open question 2). Existing repositories are adapted with a skill. The branch is kept as a source. |
+| 11 | `folio init` (branch `feat/core-rust-init`, 13 commits, about 10,000 lines added, last commit 2026-09-14, not merged) | **Decided: change direction; the current `init` is too large** | The current implementation is too large and is not merged as it is. The reduced scope is agreed: `init` and `add` write only missing files and never change an existing file, with no managed sections and no lock file (open question 2). Existing repositories are adapted with a skill. The branch is kept as a source. Changed on 2027-01-02: the scaffolding has dependencies between definitions and three kinds of steps (`file`, `lines`, `run`); see "Scaffolding with dependencies and commands". |
 | 12 | Security chapter of the standard | **Decided: drop** | Almost nothing in it can be checked from a checkout, and its trigger (`category = "prebuilts"`) is not defined in the schema. Reconsider as a separate document, with defined evidence for each rule, when a project must prove its supply chain to a third party. |
 | 13 | CI stage rules and repository roles | **Decided: drop the stages and the roles; set aside every CI rule** | The stage order contradicts itself, and the roles served only to trigger the security chapter. The maintainer set aside every CI rule on 2027-01-01, for the moment: the convention has no CI chapter. Proposed by the assistant and not retained for now: three recommendations (CI runs `folio all`; CI publishes the native JUnit reports; CI runs no other verification than `folio all`), delivered as one pipeline template per forge. |
 | 14 | `model/` layer and code generation | **Decided: set aside** | The maintainer first kept `model/` as a matter of the convention, then set the chapter aside on 2027-01-01, for the moment: the convention has no `model/` chapter and folio has no code-generation feature. Proposed by the assistant and not retained for now: keep only the directory name and the rule that generated code is not edited by hand, without `scripts/codegen/` and `.codegen-checksum`. Reconsider at the first project that shares an interface between two ecosystems. |
@@ -364,6 +364,71 @@ The notes below are the material for this decision.
   longer limited to writing missing files. Where a target tool has no fragment
   directory (for example `.gitignore`), folio prints the lines to add.
 
+## Scaffolding with dependencies and commands
+
+**Required by the maintainer on 2027-01-02.** The scaffolding must apply
+commands and have dependencies. Example: the Rust definition depends on a
+common base that sets up git-std, `.gitignore` and prim, and adds only its own
+difference.
+
+This changes two rules agreed on 2027-01-01 (open question 2): `init` and
+`add` run commands, and they add content to a file that exists.
+
+**Agreed on 2027-01-02:** folio has a small scaffolding engine with
+dependencies between definitions and three kinds of steps. Rejected: reusing
+an existing tool, because none meets the requirements together (see "Existing
+tools"). The key names of the example are not defined.
+
+- A definition names the definitions that it requires. `folio add rust`
+  applies `core` first when `core` is not applied.
+- A definition lists ordered steps of three kinds, and no other kind:
+  - `file`: write a file from a template when the file is absent.
+  - `lines`: add to a text file the lines that it does not hold yet (for
+    example `target/` in `.gitignore`). Existing lines are never changed or
+    removed.
+  - `run`: run a command with `sh`, with a guard that names a file that the
+    command creates; the step is skipped when that file exists.
+- Each step is safe to repeat because of its own guard, so there is no lock
+  file and no managed section.
+- `--dry-run` lists the files, the lines and the commands.
+- folio still names no tool: `git std init` is data of the `core` definition.
+- For a definition brought by `folio add <link>`, folio copies the definition
+  and runs its commands only after an explicit confirmation.
+- Out of scope: conditions, variables other than the fields of the manifest,
+  merging structured files (TOML, YAML, JSON), undoing a step, and propagating
+  an update of a template to a file already created.
+- A step reports one of three results: already done, done, or failed. The
+  guard of `run` follows `creates` of Ansible.
+- The list of step kinds is closed at three.
+
+### Existing tools, compared on 2027-01-02
+
+Compared from the documentation and, for ffizer, partly from the source;
+nothing was run, and the search was not exhaustive. Six requirements:
+dependencies between templates with ordered application; adding missing lines
+to an existing file, safely repeated; commands as steps with a guard; safe
+re-application; no Python or Node runtime on the machine of the user;
+templates from a local path or a git URL.
+
+No tool meets the six.
+
+- **Ansible** meets the first four and the last: role `dependencies`,
+  `lineinfile`, and `command` with `creates`. It needs Python and has no
+  native Windows control node. It confirms that the model of three step kinds
+  is proven.
+- **ffizer** (Rust, a binary and a library) is the closest with no runtime. A
+  template can import others. Gaps: no step that adds missing lines; scripts
+  have no guard, and a failing script only logs a warning; the scripts of the
+  root template run before those of an imported template, which breaks "apply
+  the base first"; an existing file that differs prompts the user.
+- **copier** (Python) has commands with a condition and a three-way merge on
+  update, but no dependency between templates and no step that adds lines.
+- **cargo-generate** and **kickstart** (Rust) have hooks but no composition,
+  and they fail on, or overwrite, existing files.
+- **moon** code generation has template `extends` but no command step.
+- **chezmoi** (Go) has a modify step and a run-once step but no composition.
+- **Yeoman** and **projen** need Node; projen owns and regenerates the files.
+
 ## Found on 2027-01-02, not decided
 
 - **`folio registry --format json` exists on `main`.** It was added for the
@@ -411,8 +476,9 @@ The notes below are the material for this decision.
      then writes its missing files.
    - `--dry-run` on the three commands lists the files that would be created
      and the files that exist, as text or JSON.
-   - Rule 1: folio never changes an existing file; it reports the file as
-     existing and untouched.
+   - Rule 1, changed on 2027-01-02: folio never changes or removes an existing
+     line of a file. A `lines` step may add missing lines, and a `run` step
+     may run a command (see "Scaffolding with dependencies and commands").
    - Rule 2: no managed sections and no `.folio.lock`. A second run only
      creates what is still missing.
    - Rule 3: the templates follow the rule of the definitions: embedded by
